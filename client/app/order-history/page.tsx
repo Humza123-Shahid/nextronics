@@ -5,6 +5,9 @@ import { useRouter } from "next/navigation";
 import OrderHistoryHeader from './OrderHistoryHeader';
 import Footer from '../components/Footer';
 import { getAuthCookie } from '@/app/actions/auth';
+import CommonHeader from "../components/CommonHeader";
+import CartDrawer from "../components/CartDrawer";
+import { type Cart } from "../types/cart";
 import { Package, ChevronRight, Calendar, CreditCard, User } from "lucide-react";
 
 // TypeScript interfaces matching your Django API response
@@ -37,6 +40,43 @@ interface OrderCardsProps {
 export default function OrderCardList() {
     const router = useRouter();
     const [orders, setOrders] = useState<Order[] | null>(null);
+    const [isCartOpen, setIsCartOpen] = useState(false);
+    const [cart, setCart] = useState<Cart | null>(null);
+
+    const fetchCart = async () => {
+        try {
+            const token = await getAuthCookie();
+            const guestSessionKey = localStorage.getItem("guest_session_key");
+            const headers: Record<string, string> = { "Content-Type": "application/json" };
+
+            if (token && token !== "null" && token !== "undefined" && token.trim() !== "") {
+                headers["Authorization"] = `Bearer ${token}`;
+            } else if (guestSessionKey && guestSessionKey !== "null" && guestSessionKey !== "undefined") {
+                headers["X-Guest-Session-Key"] = guestSessionKey;
+            }
+
+            const res = await fetch('http://127.0.0.1:8080/api/carts/', {
+                method: 'GET',
+                // headers: {
+                //     'Authorization': `Bearer ${token}`,
+                //     'Content-Type': 'application/json'
+                // }
+                headers: headers,
+            });
+            if (res.ok) {
+                const data = await res.json();
+                setCart(Array.isArray(data) ? data[0] : data);
+            }
+        } catch (err) {
+            console.error("Failed to fetch cart:", err);
+        }
+    };
+
+    useEffect(() => {
+        fetchCart();
+        window.addEventListener("cartUpdated", fetchCart);
+        return () => window.removeEventListener("cartUpdated", fetchCart);
+    }, []);
     //   const [loading, setLoading] = useState<boolean>(true);
     //   const [error, setError] = useState<string | null>(null);
     useEffect(() => {
@@ -116,7 +156,13 @@ export default function OrderCardList() {
     if (orders?.length === 0) {
         return (
             <>
-                <OrderHistoryHeader />
+                {/* <OrderHistoryHeader /> */}
+                <CommonHeader onCartClick={() => setIsCartOpen(true)} />
+                <CartDrawer
+                    isOpen={isCartOpen}
+                    onClose={() => setIsCartOpen(false)}
+                    cart={cart}
+                />
                 <div style={{ height: '100vh', justifyContent: 'center', display: 'flex', flexDirection: 'column' }}>
                     <div className="text-center py-12 bg-white rounded-xl border border-gray-200" style={{ marginBottom: '100px' }}>
 
@@ -138,8 +184,14 @@ export default function OrderCardList() {
     return (
         // <div className="space-y-4">
         <div className="min-h-screen flex flex-col gap-4">
-            <OrderHistoryHeader />
+            {/* <OrderHistoryHeader /> */}
             {/* <div style={{ height: '100%' }}> */}
+            <CommonHeader onCartClick={() => setIsCartOpen(true)} />
+            <CartDrawer
+                isOpen={isCartOpen}
+                onClose={() => setIsCartOpen(false)}
+                cart={cart}
+            />
             <div className="flex-1 w-full">
                 {orders?.map((order) => (
                     <div

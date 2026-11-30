@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import Image from 'next/image';
 import CartHeader from "./CartHeader";
 import Footer from "../components/Footer";
+import CommonHeader from "../components/CommonHeader";
 import Link from 'next/link';
 import { Trash2, Plus, Minus, ArrowLeft, ShoppingBag, Loader2, CheckCircle2 } from 'lucide-react';
 
@@ -670,29 +671,34 @@ export default function CartPage() {
     // --- Empty Cart State ---
     if (!items.length) {
         return (
-            <div className="min-h-screen bg-gray-50 flex flex-col justify-center items-center px-4">
-                <div className="bg-white p-8 rounded-2xl shadow-sm text-center max-w-md w-full border border-gray-100">
-                    <div className="bg-gray-100 p-4 rounded-full w-16 h-16 mx-auto flex items-center justify-center mb-4">
-                        <ShoppingBag className="w-8 h-8 text-gray-400" />
+            <>
+                <CommonHeader />
+                <div className="min-h-screen bg-gray-50 flex flex-col justify-center items-center px-4">
+                    <div className="bg-white p-8 rounded-2xl shadow-sm text-center max-w-md w-full border border-gray-100">
+                        <div className="bg-gray-100 p-4 rounded-full w-16 h-16 mx-auto flex items-center justify-center mb-4">
+                            <ShoppingBag className="w-8 h-8 text-gray-400" />
+                        </div>
+                        <h2 className="text-2xl font-bold text-gray-800 mb-2">Your Cart is Empty</h2>
+                        <p className="text-gray-500 mb-6 text-sm">
+                            You haven't added any products to your cart yet.
+                        </p>
+                        <Link
+                            href="/"
+                            className="inline-block w-full bg-black text-white font-medium py-3 rounded-xl hover:bg-gray-800 transition"
+                        >
+                            Start Shopping
+                        </Link>
                     </div>
-                    <h2 className="text-2xl font-bold text-gray-800 mb-2">Your Cart is Empty</h2>
-                    <p className="text-gray-500 mb-6 text-sm">
-                        You haven't added any products to your cart yet.
-                    </p>
-                    <Link
-                        href="/"
-                        className="inline-block w-full bg-black text-white font-medium py-3 rounded-xl hover:bg-gray-800 transition"
-                    >
-                        Start Shopping
-                    </Link>
                 </div>
-            </div>
+                <Footer />
+            </>
         );
     }
 
     return (
         <>
-            <CartHeader />
+            {/* <CartHeader /> */}
+            <CommonHeader />
             <div className="min-h-screen bg-gray-50 py-6 sm:py-12 px-4 sm:px-6 lg:px-8">
                 <div className="max-w-6xl mx-auto">
 

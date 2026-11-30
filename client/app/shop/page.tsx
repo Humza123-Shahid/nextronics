@@ -48,6 +48,8 @@ export default function ShopPage() {
     };
     useEffect(() => {
         fetchCart();
+        window.addEventListener("cartUpdated", fetchCart);
+        return () => window.removeEventListener("cartUpdated", fetchCart);
     }, [])
     return (
         <>
@@ -61,7 +63,13 @@ export default function ShopPage() {
             <main>
                 <PageTitleBanner title="Shop" crumbs={[{ name: "Home", href: "/" }]} />
                 <Suspense fallback={null}>
-                    <ShopSection />
+                    {/* <ShopSection /> */}
+                    <ShopSection
+                        onCartUpdated={async () => {
+                            await fetchCart();
+                            setIsCartOpen(true);
+                        }}
+                    />
                 </Suspense>
             </main>
             <Footer />

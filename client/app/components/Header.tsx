@@ -111,7 +111,13 @@ const NAV_ITEMS = [
   // { name: "Dashboard", href: "/admin" },
 ];
 
-export default function Header() {
+// export default function Header() {
+export default function Header({
+  onCartClick,
+}: {
+  onCartClick?: () => void;
+}) {
+
   // --- AUTH state ---
   const { user, isAuthenticated, isAdmin, logout } = useAuth();
   const [accountDropdownOpen, setAccountDropdownOpen] = useState(false);
@@ -950,28 +956,79 @@ export default function Header() {
 
 
               <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}>
-                <Link
+                {onCartClick ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      //setMobileOpen(false);
+                      onCartClick();
+                    }}
+                    className="flex items-center gap-2 sm:gap-2.5 bg-blue-600/10 dark:bg-blue-500/10 border border-blue-500/20 px-2 sm:px-3 py-1.5 sm:py-2 rounded-xl text-slate-900 dark:text-white hover:bg-blue-600 hover:text-white group"
+                  >
+                    <div className="relative">
+                      <ShoppingBag className="w-5 h-5 text-blue-600 dark:text-cyan-400 group-hover:text-white" />
+                      <span className="absolute -top-1.5 -right-2 bg-blue-600 group-hover:bg-white group-hover:text-blue-600 text-white text-[10px] font-bold rounded-full w-4 h-4 flex items-center justify-center shadow animate-badge-pop">
+                        {/* 3 */}
+                        {items.reduce((acc, item) => acc + item.quantity, 0)}
+                      </span>
+                    </div>
+                    <div className="hidden sm:flex flex-col text-left leading-tight">
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400 group-hover:text-blue-100 uppercase font-bold">
+                        Your Cart
+                      </span>
+                      <span className="text-xs font-bold text-blue-600 dark:text-cyan-400 group-hover:text-white">
+                        {/* $349.00 */}
+                        ${total.toFixed(2)}
+                      </span>
+                    </div>
+                  </button>
+                ) : (
+                  <Link
+                    // href="#cart"
+                    href="/cart"
+                    className="flex items-center gap-2 sm:gap-2.5 bg-blue-600/10 dark:bg-blue-500/10 border border-blue-500/20 px-2 sm:px-3 py-1.5 sm:py-2 rounded-xl text-slate-900 dark:text-white hover:bg-blue-600 hover:text-white group"
+                  >
+                    <div className="relative">
+                      <ShoppingBag className="w-5 h-5 text-blue-600 dark:text-cyan-400 group-hover:text-white" />
+                      <span className="absolute -top-1.5 -right-2 bg-blue-600 group-hover:bg-white group-hover:text-blue-600 text-white text-[10px] font-bold rounded-full w-4 h-4 flex items-center justify-center shadow animate-badge-pop">
+                        {/* 3 */}
+                        {items.reduce((acc, item) => acc + item.quantity, 0)}
+                      </span>
+                    </div>
+                    <div className="hidden sm:flex flex-col text-left leading-tight">
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400 group-hover:text-blue-100 uppercase font-bold">
+                        Your Cart
+                      </span>
+                      <span className="text-xs font-bold text-blue-600 dark:text-cyan-400 group-hover:text-white">
+                        {/* $349.00 */}
+                        ${total.toFixed(2)}
+                      </span>
+                    </div>
+                  </Link>
+                )}
+
+                {/* <Link
                   // href="#cart"
                   href="/cart"
                   className="flex items-center gap-2 sm:gap-2.5 bg-blue-600/10 dark:bg-blue-500/10 border border-blue-500/20 px-2 sm:px-3 py-1.5 sm:py-2 rounded-xl text-slate-900 dark:text-white hover:bg-blue-600 hover:text-white group"
                 >
                   <div className="relative">
                     <ShoppingBag className="w-5 h-5 text-blue-600 dark:text-cyan-400 group-hover:text-white" />
-                    <span className="absolute -top-1.5 -right-2 bg-blue-600 group-hover:bg-white group-hover:text-blue-600 text-white text-[10px] font-bold rounded-full w-4 h-4 flex items-center justify-center shadow animate-badge-pop">
-                      {/* 3 */}
-                      {items.reduce((acc, item) => acc + item.quantity, 0)}
+                    <span className="absolute -top-1.5 -right-2 bg-blue-600 group-hover:bg-white group-hover:text-blue-600 text-white text-[10px] font-bold rounded-full w-4 h-4 flex items-center justify-center shadow animate-badge-pop"> */}
+                {/* 3 */}
+                {/* {items.reduce((acc, item) => acc + item.quantity, 0)}
                     </span>
                   </div>
                   <div className="hidden sm:flex flex-col text-left leading-tight">
                     <span className="text-[10px] text-slate-500 dark:text-slate-400 group-hover:text-blue-100 uppercase font-bold">
                       Your Cart
                     </span>
-                    <span className="text-xs font-bold text-blue-600 dark:text-cyan-400 group-hover:text-white">
-                      {/* $349.00 */}
-                      ${total.toFixed(2)}
+                    <span className="text-xs font-bold text-blue-600 dark:text-cyan-400 group-hover:text-white"> */}
+                {/* $349.00 */}
+                {/* ${total.toFixed(2)}
                     </span>
                   </div>
-                </Link>
+                </Link> */}
               </motion.div>
             </div>
           </div>
@@ -1549,16 +1606,39 @@ export default function Header() {
                     )}
                   </div>
                   <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}>
-                    <Link
+                    {onCartClick ? (
+                      <button type="button" onClick={onCartClick} className="relative flex items-center gap-2 sm:gap-2.5 bg-blue-600/10 dark:bg-blue-500/10 border border-blue-500/20 px-2 sm:px-3 py-1.5 sm:py-2 rounded-xl text-slate-900 dark:text-white hover:bg-blue-600 hover:text-white shrink-0">
+
+                        <ShoppingBag className="w-5 h-5 text-blue-600 dark:text-cyan-400" />
+                        <span className="bg-blue-600 text-white text-[10px] font-bold rounded-full w-4 h-4 flex items-center justify-center shadow animate-badge-pop">
+                          {/* 3 */}
+                          {items.reduce((acc, item) => acc + item.quantity, 0)}
+                        </span>
+
+
+                      </button>
+                    ) : (
+                      <Link
+                        href="/cart"
+                        className="relative flex items-center gap-2 sm:gap-2.5 bg-blue-600/10 dark:bg-blue-500/10 border border-blue-500/20 px-2 sm:px-3 py-1.5 sm:py-2 rounded-xl text-slate-900 dark:text-white hover:bg-blue-600 hover:text-white shrink-0"
+                      >
+                        <ShoppingBag className="w-5 h-5 text-blue-600 dark:text-cyan-400" />
+                        <span className="bg-blue-600 text-white text-[10px] font-bold rounded-full w-4 h-4 flex items-center justify-center shadow animate-badge-pop">
+                          {/* 3 */}
+                          {items.reduce((acc, item) => acc + item.quantity, 0)}
+                        </span>
+                      </Link>
+                    )}
+                    {/* <Link
                       href="/cart"
                       className="relative flex items-center gap-2 sm:gap-2.5 bg-blue-600/10 dark:bg-blue-500/10 border border-blue-500/20 px-2 sm:px-3 py-1.5 sm:py-2 rounded-xl text-slate-900 dark:text-white hover:bg-blue-600 hover:text-white shrink-0"
                     >
                       <ShoppingBag className="w-5 h-5 text-blue-600 dark:text-cyan-400" />
                       <span className="bg-blue-600 text-white text-[10px] font-bold rounded-full w-4 h-4 flex items-center justify-center shadow animate-badge-pop">
-                        {/* 3 */}
+                        
                         {items.reduce((acc, item) => acc + item.quantity, 0)}
                       </span>
-                    </Link>
+                    </Link> */}
                   </motion.div>
 
                   {/* Expandable Compact Search Panel */}

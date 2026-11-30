@@ -201,7 +201,7 @@ function SidebarImage({ reduceMotion }: { reduceMotion: boolean }) {
 
 /* ---------- Product card ---------- */
 
-function ProductCard({ product, index, reduceMotion }: { product: Product; index: number; reduceMotion: boolean }) {
+function ProductCard({ product, index, reduceMotion, onCartUpdated }: { product: Product; index: number; reduceMotion: boolean; onCartUpdated: () => Promise<void> | void }) {
     const [isLiked, setIsLiked] = useState(false);
     const [isAdded, setIsAdded] = useState(false);
     const [imgLoaded, setImgLoaded] = useState(false);
@@ -334,8 +334,9 @@ function ProductCard({ product, index, reduceMotion }: { product: Product; index
             }
 
             console.log('Cart updated successfully:', data);
-            alert('Item added to cart successfully!');
+            //alert('Item added to cart successfully!');
             triggerCartUpdate();
+            await onCartUpdated?.();
         } catch (error: any) {
             console.error('Error adding to cart:', error.message);
             alert(error.message || 'Something went wrong');
@@ -555,8 +556,10 @@ function ProductCard({ product, index, reduceMotion }: { product: Product; index
 }
 
 /* ---------- Section ---------- */
-
-export default function GadgetsSection() {
+interface GadgetsSectionProps {
+    onCartUpdated?: () => Promise<void> | void;
+}
+export default function GadgetsSection({ onCartUpdated }: GadgetsSectionProps) {
     const [activeTab, setActiveTab] = useState<TabId>("popular");
     const reduceMotion = useReducedMotion();
     useEffect(() => {
@@ -794,7 +797,7 @@ export default function GadgetsSection() {
                                 <ProductCard key={product.id} product={product} index={i} reduceMotion={!!reduceMotion} />
                             ))} */}
                             {filteredProducts[activeTab].map((product, i) => (
-                                <ProductCard key={product.id} product={product} index={i} reduceMotion={!!reduceMotion} />
+                                <ProductCard key={product.id} product={product} index={i} reduceMotion={!!reduceMotion} onCartUpdated={onCartUpdated!} />
                             ))}
                         </motion.div>
                     </AnimatePresence>

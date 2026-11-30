@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import type { Product } from "./data";
 import Link from "next/link";
 import LimitedStockBanner from "./LimitedStockBanner";
@@ -8,6 +8,9 @@ import MainHeroSection from "./MainHeroSection";
 import ShopByCategory from "./ShopByCategory";
 import GadgetsSection from "./GadgetsSection";
 import Header from "./Header";
+import CartDrawer from "../components/CartDrawer";
+import { type Cart } from "../types/cart";
+import { getAuthCookie } from '@/app/actions/auth';
 import {
     Flame,
     Star,
@@ -217,6 +220,45 @@ export default function HomeClient({ products }: { products: Product[] }) {
     const [wishlist, setWishlist] = useState<string[]>([]);
     const [toastMessage, setToastMessage] = useState<string | null>(null);
 
+    const [isCartOpen, setIsCartOpen] = useState(false);
+    const [cart, setCart] = useState<Cart | null>(null);
+
+    const fetchCart = async () => {
+        try {
+            const token = await getAuthCookie();
+            const guestSessionKey = localStorage.getItem("guest_session_key");
+            const headers: Record<string, string> = { "Content-Type": "application/json" };
+
+            if (token && token !== "null" && token !== "undefined" && token.trim() !== "") {
+                headers["Authorization"] = `Bearer ${token}`;
+            } else if (guestSessionKey && guestSessionKey !== "null" && guestSessionKey !== "undefined") {
+                headers["X-Guest-Session-Key"] = guestSessionKey;
+            }
+
+            const res = await fetch('http://127.0.0.1:8080/api/carts/', {
+                method: 'GET',
+                // headers: {
+                //     'Authorization': `Bearer ${token}`,
+                //     'Content-Type': 'application/json'
+                // }
+                headers: headers,
+            });
+            if (res.ok) {
+                const data = await res.json();
+                setCart(Array.isArray(data) ? data[0] : data);
+            }
+        } catch (err) {
+            console.error("Failed to fetch cart:", err);
+        }
+    };
+
+    useEffect(() => {
+        fetchCart();
+        window.addEventListener("cartUpdated", fetchCart);
+        return () => window.removeEventListener("cartUpdated", fetchCart);
+    }, []);
+
+
     const showToast = (msg: string) => {
         setToastMessage(msg);
         setTimeout(() => setToastMessage(null), 3000);
@@ -244,7 +286,12 @@ export default function HomeClient({ products }: { products: Product[] }) {
 
     return (
         <>
-            <Header />
+            <Header onCartClick={() => setIsCartOpen(true)} />
+            <CartDrawer
+                isOpen={isCartOpen}
+                onClose={() => setIsCartOpen(false)}
+                cart={cart}
+            />
             <div className="min-h-screen bg-[#090d16] text-slate-100 selection:bg-blue-600 selection:text-white">
                 {/* Toast Notification */}
                 {toastMessage && (
@@ -263,12 +310,21 @@ export default function HomeClient({ products }: { products: Product[] }) {
                     />
 
                     {/* 2. SECOND HERO SECTION: WITH SPACING ABOVE, DUAL VERTICAL SECTIONS (SLIDER + 4-PRODUCT CAROUSEL) */}
-                    <MainHeroSection onAddToCart={handleAddToCart} />
+                    <MainHeroSection onAddToCart={handleAddToCart} onCartUpdated={async () => {
+                        await fetchCart();
+                        setIsCartOpen(true);
+                    }} />
 
                     {/* 3. SHOP BY CATEGORY SECTION */}
                     <ShopByCategory />
-                    <GadgetsSection />
-                    <BestSellingProducts products={products} />
+                    <GadgetsSection onCartUpdated={async () => {
+                        await fetchCart();
+                        setIsCartOpen(true);
+                    }} />
+                    <BestSellingProducts products={products} onCartUpdated={async () => {
+                        await fetchCart();
+                        setIsCartOpen(true);
+                    }} />
                     <ScrollFeatureSection />
                     <Testimonials />
 

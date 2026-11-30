@@ -522,8 +522,8 @@ export default function CommonHeader({
                                             href={resolveGadgetHref(n.href)}
                                             aria-current={active ? "page" : undefined}
                                             className={`py-2 flex items-center gap-1.5 whitespace-nowrap border-b-2 transition-colors ${active
-                                                    ? `${activeClass} border-blue-600 dark:border-cyan-400`
-                                                    : "border-transparent text-slate-700 dark:text-slate-300 hover:text-blue-600 dark:hover:text-cyan-400"
+                                                ? `${activeClass} border-blue-600 dark:border-cyan-400`
+                                                : "border-transparent text-slate-700 dark:text-slate-300 hover:text-blue-600 dark:hover:text-cyan-400"
                                                 }`}
                                         >
                                             <span>{n.name}</span>
@@ -557,7 +557,7 @@ export default function CommonHeader({
 
                     <ul className="flex items-center divide-x divide-slate-200 dark:divide-slate-800">
                         <li>
-                            <Link href="#wishlist" className={actionLink}>
+                            <Link href="/wishlist" className={actionLink}>
                                 <span className="relative">
                                     <Heart className="w-5 h-5" />
                                     <span className={badge}>{wishlist?.count}</span>

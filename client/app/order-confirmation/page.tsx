@@ -3,6 +3,9 @@
 import React, { useState, useEffect, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
+import CommonHeader from "../components/CommonHeader";
+import CartDrawer from "../components/CartDrawer";
+import { type Cart } from "../types/cart";
 import OrderHeader from './OrderHeader';
 import Footer from '../components/Footer';
 import { getAuthCookie } from '@/app/actions/auth';
@@ -303,9 +306,52 @@ function OrderConfirmationContent() {
 }
 
 export default function OrderConfirmationPage() {
+    const [isCartOpen, setIsCartOpen] = useState(false);
+    const [cart, setCart] = useState<Cart | null>(null);
+
+    const fetchCart = async () => {
+        try {
+            const token = await getAuthCookie();
+            const guestSessionKey = localStorage.getItem("guest_session_key");
+            const headers: Record<string, string> = { "Content-Type": "application/json" };
+
+            if (token && token !== "null" && token !== "undefined" && token.trim() !== "") {
+                headers["Authorization"] = `Bearer ${token}`;
+            } else if (guestSessionKey && guestSessionKey !== "null" && guestSessionKey !== "undefined") {
+                headers["X-Guest-Session-Key"] = guestSessionKey;
+            }
+
+            const res = await fetch('http://127.0.0.1:8080/api/carts/', {
+                method: 'GET',
+                // headers: {
+                //     'Authorization': `Bearer ${token}`,
+                //     'Content-Type': 'application/json'
+                // }
+                headers: headers,
+            });
+            if (res.ok) {
+                const data = await res.json();
+                setCart(Array.isArray(data) ? data[0] : data);
+            }
+        } catch (err) {
+            console.error("Failed to fetch cart:", err);
+        }
+    };
+
+    useEffect(() => {
+        fetchCart();
+        window.addEventListener("cartUpdated", fetchCart);
+        return () => window.removeEventListener("cartUpdated", fetchCart);
+    }, []);
     return (
         <div className="min-h-screen bg-gray-50 flex flex-col justify-between">
-            <OrderHeader />
+            {/* <OrderHeader /> */}
+            <CommonHeader onCartClick={() => setIsCartOpen(true)} />
+            <CartDrawer
+                isOpen={isCartOpen}
+                onClose={() => setIsCartOpen(false)}
+                cart={cart}
+            />
             <Suspense
                 fallback={
                     <div className="min-h-[60vh] flex items-center justify-center">

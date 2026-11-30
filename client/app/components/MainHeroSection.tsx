@@ -9,9 +9,10 @@ import { getProductSlides } from '../lib/slides';
 
 interface MainHeroSectionProps {
   onAddToCart?: (productName: string) => void;
+  onCartUpdated?: () => Promise<void> | void;
 }
 
-export default function MainHeroSection({ onAddToCart }: MainHeroSectionProps) {
+export default function MainHeroSection({ onAddToCart, onCartUpdated }: MainHeroSectionProps) {
   const [slides, setSlides] = useState<VerticalProductItem[][]>([]);
   useEffect(() => {
     const fetchData = async () => {
@@ -36,7 +37,7 @@ export default function MainHeroSection({ onAddToCart }: MainHeroSectionProps) {
 
         {/* SECOND VERTICAL SECTION: 4 Products Per Slide Carousel (~40% / 5 cols on lg, 4 cols on xl) */}
         <div className="lg:col-span-5 xl:col-span-4 flex flex-col">
-          <VerticalProductSlider slides={slides} onAddToCart={onAddToCart} autoPlayInterval={2000} />
+          <VerticalProductSlider slides={slides} onAddToCart={onAddToCart} autoPlayInterval={2000} onCartUpdated={onCartUpdated!} />
         </div>
       </div>
     </section>

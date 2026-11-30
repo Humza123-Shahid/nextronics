@@ -172,8 +172,11 @@ interface ProductCardProps {
   onQuickView: (product: Product) => void;
   onCompare: (product: Product) => void;
   onToggleWishlist: (product: Product) => void;
+  onCartUpdated?: () => Promise<void> | void;
 }
-
+interface ProductSectionProps {
+  onCartUpdated?: () => Promise<void> | void;
+}
 function ProductCard({
 
   product,
@@ -187,6 +190,7 @@ function ProductCard({
   onQuickView,
   onCompare,
   onToggleWishlist,
+  onCartUpdated
 }: ProductCardProps) {
   const router = useRouter();
   const handleClick = () => {
@@ -244,8 +248,9 @@ function ProductCard({
       }
 
       console.log('Cart updated successfully:', data);
-      alert('Item added to cart successfully!');
+      //alert('Item added to cart successfully!');
       triggerCartUpdate();
+      await onCartUpdated?.();
     } catch (error: any) {
       console.error('Error adding to cart:', error.message);
       alert(error.message || 'Something went wrong');
@@ -370,12 +375,14 @@ export interface BestSellingProductsProps {
   onAddToCart?: (product: Product) => void;
   onQuickView?: (product: Product) => void;
   onCompare?: (product: Product) => void;
+  onCartUpdated?: () => Promise<void> | void;
 }
 
 export default function BestSellingProducts({
   //tabs = defaultTabs,
   products,
   limit = 8,
+  onCartUpdated,
   onAddToCart = (product) => console.log("Add to cart", product.id),
   onQuickView = (product) => console.log("Quick view", product.id),
   onCompare = (product) => console.log("Compare", product.id),
@@ -510,6 +517,7 @@ export default function BestSellingProducts({
                 onQuickView={onQuickView}
                 onCompare={onCompare}
                 onToggleWishlist={toggleWishlist}
+                onCartUpdated={onCartUpdated}
               />
             ))}
           </motion.div>

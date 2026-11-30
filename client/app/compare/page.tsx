@@ -1,3 +1,4 @@
+
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import CompareView from '@/app/components/CompareView';
@@ -7,7 +8,12 @@ import { MAX_COMPARE } from '@/app/lib/constants'; // <-- Import from a shared f
 import type { CompareProduct } from '@/app/types/compare';
 import styles from '@/app/components/Compare.module.css';
 import CompareHeader from './CompareHeader';
+import { getAuthCookie } from '@/app/actions/auth';
 import Footer from '../components/Footer';
+import CommonHeader from "../components/CommonHeader";
+import HeaderWithCart from '../components/HeaderWithCart';
+import CartDrawer from "../components/CartDrawer";
+import { type Cart } from "../types/cart";
 
 export const metadata: Metadata = { title: 'Compare products' };
 
@@ -37,7 +43,6 @@ export default async function ComparePage({ searchParams }: Props) {
 
     let content: React.ReactNode;
     let synced: CompareProduct[] | null = null;
-
     if (ids.length === 0) {
         content = <EmptyState selected={0} />;
         if (hasIdsParam) synced = [];
@@ -61,7 +66,8 @@ export default async function ComparePage({ searchParams }: Props) {
 
     return (
         <>
-            <CompareHeader />
+            {/* <CompareHeader /> */}
+            <HeaderWithCart />
             <main className={styles.page}>
 
                 <h1 className={styles.title}>Compare products</h1>

@@ -67,7 +67,11 @@ interface Product {
 
 type Sort = "default" | "price-asc" | "price-desc" | "rating";
 
-export default function ShopSection() {
+interface ShopSectionProps {
+    onCartUpdated?: () => Promise<void> | void;
+}
+
+export default function ShopSection({ onCartUpdated }: ShopSectionProps) {
     const router = useRouter();
     const pathname = usePathname();
     const searchParams = useSearchParams();
@@ -334,6 +338,8 @@ export default function ShopSection() {
             console.log('Cart updated successfully:', data);
             alert('Item added to cart successfully!');
             triggerCartUpdate();
+            await onCartUpdated?.();
+
         } catch (error: any) {
             console.error('Error adding to cart:', error.message);
             alert(error.message || 'Something went wrong');

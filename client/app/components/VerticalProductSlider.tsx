@@ -257,7 +257,8 @@ export default function VerticalProductSlider({
   onAddToCart,
   autoPlayInterval = 5000,
   slides,
-}: { onAddToCart?: (productName: string) => void, autoPlayInterval?: number, slides: VerticalProductItem[][] }) {
+  onCartUpdated,
+}: { onAddToCart?: (productName: string) => void, autoPlayInterval?: number, slides: VerticalProductItem[][], onCartUpdated: () => Promise<void> | void }) {
   const [currentSlideIndex, setCurrentSlideIndex] = useState(0);
   // console.log(slides)
   const [direction, setDirection] = useState(1);
@@ -368,8 +369,9 @@ export default function VerticalProductSlider({
       }
 
       console.log('Cart updated successfully:', data);
-      alert('Item added to cart successfully!');
+      //alert('Item added to cart successfully!');
       triggerCartUpdate();
+      await onCartUpdated?.();
     } catch (error: any) {
       console.error('Error adding to cart:', error.message);
       alert(error.message || 'Something went wrong');

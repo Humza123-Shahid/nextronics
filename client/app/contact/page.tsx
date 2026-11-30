@@ -48,6 +48,8 @@ export default function ContactPage() {
     };
     useEffect(() => {
         fetchCart();
+        window.addEventListener("cartUpdated", fetchCart);
+        return () => window.removeEventListener("cartUpdated", fetchCart);
     }, [])
     return (
         <>

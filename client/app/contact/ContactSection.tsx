@@ -7,7 +7,7 @@ import styles from "./ContactSection.module.css";
 const PHONE = "01231312312";
 const EMAIL = "support@nextronics.com";
 const ADDRESS = "Uttara, Dhaka, Bangladesh";
-const API_ENDPOINT = "/api/contact"; // your route handler or backend URL
+const API_ENDPOINT = "http://127.0.0.1:8080/api/contacts/"; // your route handler or backend URL
 
 type Status = "idle" | "sending" | "success" | "error";
 
@@ -27,6 +27,7 @@ export default function ContactSection() {
         body: JSON.stringify(data),
       });
       if (!res.ok) throw new Error("Request failed");
+      console.log(await res.json())
       form.reset();
       setStatus("success");
     } catch {

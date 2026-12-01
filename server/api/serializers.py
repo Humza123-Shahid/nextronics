@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import User, Address,WishlistItem,Wishlist, Category, Brand,OrderStatusHistory, Product, ProductVariant, AttributeValue, Inventory, Warehouse, Cart, CartItem, Order, OrderItem, Payment, ShippingMethod, Shipment, Notification, Testimonial, Social,PageVisit
+from .models import User, Address,Contact,WishlistItem,Wishlist, Category, Brand,OrderStatusHistory, Product, ProductVariant, AttributeValue, Inventory, Warehouse, Cart, CartItem, Order, OrderItem, Payment, ShippingMethod, Shipment, Notification, Testimonial, Social,PageVisit
 from django.db.models import F
 from django.db import transaction
 
@@ -545,6 +545,11 @@ class SocialSerializer(serializers.ModelSerializer):
 class NotificationSerializer(serializers.ModelSerializer):
     class Meta:
         model = Notification
+        fields = '__all__'
+
+class ContactCreateSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Contact
         fields = '__all__'
 
 class PageVisitSerializer(serializers.ModelSerializer):

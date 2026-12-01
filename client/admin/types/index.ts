@@ -329,6 +329,20 @@ export interface Notification {
   created_at?: string;
 }
 
+export type ContactStatus = "new" | "read" | "replied" | "resolved";
+
+export interface Contact {
+  id: number | string;
+  name: string;
+  email: string;
+  subject: string;
+  message: string;
+  status: ContactStatus;
+  admin_notes?: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
 export interface ChatMessage {
   id: string;
   sender: string;

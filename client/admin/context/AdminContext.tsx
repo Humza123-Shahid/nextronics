@@ -24,7 +24,8 @@ import {
   ChatMessage,
   ThemeMode,
   Testimonial,
-  Social
+  Social,
+  Contact,
 } from "../types";
 import { api } from "../services/api";
 import { getAuthCookie } from "@/admin/actions/auth";
@@ -354,6 +355,17 @@ interface AdminContextType {
   setSelectedSocialForEdit: (social: Social | null) => void;
   isAddSocialModalOpen: boolean;
   setIsAddSocialModalOpen: (open: boolean) => void;
+
+
+  // Contacts CRUD & State
+  contacts: Contact[];
+  fetchContacts: () => Promise<void>;
+  updateContact: (id: number | string, contact: Partial<Contact>) => Promise<void>;
+  deleteContact: (id: number | string) => Promise<void>;
+  selectedContactForView: Contact | null;
+  setSelectedContactForView: (contact: Contact | null) => void;
+  selectedContactForEdit: Contact | null;
+  setSelectedContactForEdit: (contact: Contact | null) => void;
 }
 
 const AdminContext = createContext<AdminContextType | undefined>(undefined);
@@ -2153,6 +2165,41 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
       fetchSocials();
     }
   }, [fetchSocials]);
+  // Contacts State & Modals
+  const [contacts, setContacts] = useState<Contact[]>([]);
+  const [selectedContactForView, setSelectedContactForView] = useState<Contact | null>(null);
+  const [selectedContactForEdit, setSelectedContactForEdit] = useState<Contact | null>(null);
+
+  // Contacts CRUD Operations
+  const fetchContacts = useCallback(async () => {
+    try {
+      const token = await getAuthToken();
+      if (!token) return;
+      const data = await api.get<Contact[]>("/contacts/", token || undefined);
+      setContacts(data);
+    } catch (err: any) {
+      console.error("Failed to fetch contacts:", err);
+    }
+  }, [getAuthToken]);
+
+  const updateContact = async (id: number | string, updatedFields: Partial<Contact>) => {
+    const token = await getAuthToken();
+    const updated = await api.patch<Contact>(`/contacts/${id}/`, updatedFields, token || undefined);
+    setContacts((prev) => prev.map((c) => (c.id === id ? updated : c)));
+  };
+
+  const deleteContact = async (id: number | string) => {
+    const token = await getAuthToken();
+    await api.delete(`/contacts/${id}/`, token || undefined);
+    setContacts((prev) => prev.filter((c) => c.id !== id));
+  };
+
+  useEffect(() => {
+    if (!initialFetchRef.current.contacts) {
+      initialFetchRef.current.contacts = true;
+      fetchContacts();
+    }
+  }, [fetchContacts]);
   const unreadNotificationsCount = notifications.filter((n) => !n.is_read && n.notification_type == "system").length;
   const unreadMessagesCount = messages.filter((m) => m.unread).length;
 
@@ -2457,6 +2504,17 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
         setSelectedSocialForEdit,
         isAddSocialModalOpen,
         setIsAddSocialModalOpen,
+
+
+        // Contacts
+        contacts,
+        fetchContacts,
+        updateContact,
+        deleteContact,
+        selectedContactForView,
+        setSelectedContactForView,
+        selectedContactForEdit,
+        setSelectedContactForEdit,
       }}
     >
       {children}

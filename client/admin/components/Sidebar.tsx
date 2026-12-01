@@ -31,6 +31,7 @@ import {
   Share2,
   Tags,
   Bell,
+  Contact,
   Truck,
   Container,
 } from "lucide-react";
@@ -64,6 +65,7 @@ const MAIN_NAV_ITEMS: NavItem[] = [
   { name: "Cart Items", href: "/admin/cartitems", icon: ShoppingBag },
   { name: "Inventories", href: "/admin/inventories", icon: Boxes },
   { name: "Notifications", href: "/admin/notifications", icon: Bell },
+  { name: "Contact Messages", href: "/admin/contactmessages", icon: Contact },
   { name: "Testimonials", href: "/admin/testimonials", icon: Quote },
   { name: "Socials", href: "/admin/socials", icon: Share2 },
   { name: "Analytics", href: "/admin/analytics", icon: BarChart3 },

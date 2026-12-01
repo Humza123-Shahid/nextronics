@@ -5,7 +5,7 @@ from .views import (
     UserViewSet, AddressViewSet, CategoryViewSet, BrandViewSet, ProductViewSet,
     ProductVariantViewSet, AttributeValueViewSet, InventoryViewSet, WarehouseViewSet,
     CartViewSet, CartItemViewSet, OrderViewSet, OrderItemViewSet, PaymentViewSet,
-    ShippingMethodViewSet, ShipmentViewSet, NotificationViewSet, TestimonialViewSet,OrderDetailViewSet,
+    ShippingMethodViewSet, ShipmentViewSet, NotificationViewSet,ContactViewSet, TestimonialViewSet,OrderDetailViewSet,
     SocialViewSet, PageVisitViewSet, login_view, signup_view,admin_check,SpecialHighlightsView,AddToCartView,CompareAPIView
 )
 
@@ -31,6 +31,7 @@ router.register(r'testimonials', TestimonialViewSet)
 router.register(r'socials', SocialViewSet)
 router.register(r'notifications', NotificationViewSet)
 router.register(r'page-visits', PageVisitViewSet)
+router.register(r'contacts', ContactViewSet)
 
 urlpatterns = [
     path("wishlist/", views.WishlistView.as_view()),

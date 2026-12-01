@@ -10,12 +10,12 @@ from .permissions import IsAdminUserCustom
 from .permissions import IsAdminUserStrict
 from django.db.models import Q
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
-from rest_framework import viewsets, status, permissions, filters
+from rest_framework import viewsets, status, permissions, filters, mixins
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from .models import User, Address, Category,WishlistItem,Wishlist, Brand, Product, ProductVariant, AttributeValue, Inventory, Warehouse, Cart, CartItem, Order, OrderItem, Payment, ShippingMethod, Shipment, Notification, Testimonial, Social,PageVisit
-from .serializers import UserSerializer,WishlistItemSerializer,WishlistSerializer,OrderDetailSerializer, AddressSerializer, CategorySerializer, BrandSerializer, ProductSerializer, ProductVariantSerializer, AttributeValueSerializer, InventorySerializer, WarehouseSerializer, CartSerializer, CartItemSerializer, OrderSerializer, OrderItemSerializer, PaymentSerializer, ShippingMethodSerializer, ShipmentSerializer, NotificationSerializer, TestimonialSerializer, SocialSerializer,PageVisitSerializer
+from .serializers import UserSerializer,ContactCreateSerializer,WishlistItemSerializer,WishlistSerializer,OrderDetailSerializer, AddressSerializer, CategorySerializer, BrandSerializer, ProductSerializer, ProductVariantSerializer, AttributeValueSerializer, InventorySerializer, WarehouseSerializer, CartSerializer, CartItemSerializer, OrderSerializer, OrderItemSerializer, PaymentSerializer, ShippingMethodSerializer, ShipmentSerializer, NotificationSerializer, TestimonialSerializer, SocialSerializer,PageVisitSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework.authentication import SessionAuthentication
@@ -23,7 +23,10 @@ import uuid
 from decimal import Decimal
 
 from django.conf import settings
-from rest_framework import status
+from django.core.mail import send_mail
+from django.utils import timezone
+from rest_framework import generics,status
+from .models import Contact
 from .models import Product
 # from products.models import Product  # <-- change to your app's path
 
@@ -842,6 +845,71 @@ class NotificationViewSet(viewsets.ModelViewSet):
             permission_classes = [IsAuthenticated, IsAdminUserCustom]
         
         return [permission() for permission in permission_classes]
+
+
+def build_contact_email(contact: Contact) -> tuple[str, str]:
+    submitted_at = timezone.localtime(contact.created_at).strftime("%Y-%m-%d %H:%M:%S %Z")
+    subject = f"[New Contact #{contact.pk}] {contact.subject} — {contact.name}"
+    body = (
+        "A new contact message has been submitted.\n"
+        "----------------------------------------\n"
+        f"ID:        #{contact.pk}\n"
+        f"Name:      {contact.name}\n"
+        f"Email:     {contact.email}\n"
+        f"Status:    {contact.get_status_display()}\n"
+        f"Submitted: {submitted_at}\n"
+        f"Subject:   {contact.subject}\n"
+        "----------------------------------------\n\n"
+        "Message:\n"
+        f"{contact.message}\n"
+    )
+    return subject, body
+
+
+class ContactViewSet(viewsets.ModelViewSet):
+    queryset = Contact.objects.all()
+    serializer_class = ContactCreateSerializer
+    authentication_classes = [JWTAuthentication]
+    pagination_class = None
+
+
+    def get_permissions(self):
+        # Allow anyone to submit the contact form (POST)
+        if self.action == "create":
+            permission_classes = [AllowAny]
+        # Restrict viewing contacts (GET) to admin users only
+        else:
+            # Otherwise, enforce your custom admin/staff check
+            permission_classes = [IsAuthenticated, IsAdminUserCustom]
+        
+        return [permission() for permission in permission_classes]
+
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        contact = serializer.save()
+
+        subject, body = build_contact_email(contact)
+        try:
+            send_mail(
+                subject=subject,
+                message=body,
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                recipient_list=[settings.SUPPORT_EMAIL],
+                fail_silently=False,
+            )
+            email_sent = True
+            email_error = None
+        except Exception as e:
+            email_sent = False
+            email_error = str(e)
+
+        data = serializer.data
+        data["email_sent"] = email_sent
+        data["email_error"] = email_error
+        return Response(data, status=status.HTTP_201_CREATED)
+
+
 
 
 class PageVisitViewSet(viewsets.ModelViewSet):

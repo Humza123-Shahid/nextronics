@@ -29,6 +29,9 @@ from rest_framework import generics,status
 from .models import Contact
 from .models import Product
 # from products.models import Product  # <-- change to your app's path
+from django.db.models import Case, When
+
+from .serializers import ProductCardSerializer
 
 
 MIN_ITEMS = 2
@@ -1217,3 +1220,31 @@ class CompareAPIView(APIView):
             'min_items': MIN_ITEMS,
             'max_items': MAX_ITEMS,
         })
+
+
+
+@api_view(['GET'])
+def recently_viewed_products(request):
+    ids_param = request.query_params.get('ids', '')
+    if not ids_param:
+        return Response([])
+
+    # Parse and sanitize integer IDs
+    try:
+        product_ids = [int(pid) for pid in ids_param.split(',') if pid.strip().isdigit()]
+    except ValueError:
+        return Response([], status=400)
+
+    if not product_ids:
+        return Response([])
+
+    # Preserve the exact order from localStorage
+    preserved_order = Case(*[When(pk=pk, then=pos) for pos, pk in enumerate(product_ids)])
+    
+    products = (
+        Product.objects.filter(id__in=product_ids, is_active=True)
+        .order_by(preserved_order)
+    )
+
+    serializer = ProductCardSerializer(products, many=True, context={'request': request})
+    return Response(serializer.data)

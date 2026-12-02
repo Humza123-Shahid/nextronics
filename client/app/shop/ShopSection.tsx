@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { wishlistApi } from "../lib/wishlist";
 import { useCompare } from '@/app/context/CompareContext';
 import { notifyWishlistUpdated } from "../lib/wishlistSync";
+import RecentlyViewedCarousel from '../components/RecentlyViewedCarousel';
 import styles from '../components/Compare.module.css';
 import { getAuthCookie } from "@/app/actions/auth";
 import {
@@ -587,7 +588,9 @@ export default function ShopSection({ onCartUpdated }: ShopSectionProps) {
                         </ul>
                     )}
                 </div>
+
             </div>
+
         </section>
     );
 }

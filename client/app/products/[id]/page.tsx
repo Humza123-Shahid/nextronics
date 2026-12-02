@@ -9,6 +9,8 @@ import ProductHeader from "./ProductHeader";
 import Footer from "../../components/Footer";
 import { Metadata } from 'next';
 import CommonHeader from "../../components/CommonHeader";
+import TrackProductView from '../../components/TrackProductView';
+import RecentlyViewedCarousel from '../../components/RecentlyViewedCarousel';
 import { Star, ShoppingBag, CheckCircle, XCircle, Truck, ShieldCheck, ArrowRight, Minus, Plus } from 'lucide-react';
 // import { Product } from "@/admin/types";
 import { type ProductVariant, type Product, type Category, type Brand } from "../../components/data";
@@ -259,6 +261,7 @@ export default function ProductDetailPage() {
   }
   return (
     <>
+
       <CommonHeader onCartClick={() => setIsCartOpen(true)} />
       {/* <ProductHeader onCartClick={() => setIsCartOpen(true)} /> */}
       <CartDrawer
@@ -267,6 +270,7 @@ export default function ProductDetailPage() {
         cart={cart}
       />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+        <TrackProductView productId={Number(productId)} />
         {/* <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 bg-white text-gray-900 min-h-screen rounded-3xl"> */}
         {/* Breadcrumb Navigation */}
         {/* <nav className="flex items-center gap-2 text-sm text-gray-500 mb-8">
@@ -484,8 +488,10 @@ export default function ProductDetailPage() {
             </div>
           </div>
         </div>
+        <RecentlyViewedCarousel excludeProductId={Number(productId)} />
       </div>
       <Footer />
+
     </>
   );
 

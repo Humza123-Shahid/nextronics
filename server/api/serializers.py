@@ -62,6 +62,29 @@ class ProductSerializer(serializers.ModelSerializer):
         )
         return fields
 
+
+class ProductCardSerializer(serializers.ModelSerializer):
+    in_stock = serializers.SerializerMethodField()
+    brand_name = serializers.CharField(source='brand.name', read_only=True, default=None)
+
+    class Meta:
+        model = Product
+        fields = [
+            'id',
+            'name',
+            'slug',
+            'brand_name',
+            'price',
+            'compare_at_price',
+            'image',
+            'rating',
+            'rating_count',
+            'in_stock',
+        ]
+
+    def get_in_stock(self, obj):
+        return obj.stock_quantity > 0
+
 # Product variant serializer supporting both read and write
 class ProductVariantSerializer(serializers.ModelSerializer):
     product = serializers.PrimaryKeyRelatedField(queryset=Product.objects.all(), required=False)

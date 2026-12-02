@@ -2,7 +2,7 @@
 import { useState, useEffect } from 'react';
 import { getAuthCookie } from "@/app/actions/auth";
 import { type Cart } from "../types/cart";
-
+import RecentlyViewedCarousel from '../components/RecentlyViewedCarousel';
 import CartDrawer from "../components/CartDrawer";
 import ShopHeader from "./ShopHeader";
 import PageTitleBanner from "./PageTitleBanner";
@@ -70,7 +70,11 @@ export default function ShopPage() {
                             setIsCartOpen(true);
                         }}
                     />
+
                 </Suspense>
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+                    <RecentlyViewedCarousel />
+                </div>
             </main>
             <Footer />
 

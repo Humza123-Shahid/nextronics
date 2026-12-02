@@ -6,7 +6,7 @@ from .views import (
     ProductVariantViewSet, AttributeValueViewSet, InventoryViewSet, WarehouseViewSet,
     CartViewSet, CartItemViewSet, OrderViewSet, OrderItemViewSet, PaymentViewSet,
     ShippingMethodViewSet, ShipmentViewSet, NotificationViewSet,ContactViewSet, TestimonialViewSet,OrderDetailViewSet,
-    SocialViewSet, PageVisitViewSet, login_view, signup_view,admin_check,SpecialHighlightsView,AddToCartView,CompareAPIView
+    SocialViewSet, PageVisitViewSet, login_view, signup_view,admin_check,SpecialHighlightsView,AddToCartView,CompareAPIView,recently_viewed_products
 )
 
 router = DefaultRouter()
@@ -46,5 +46,6 @@ urlpatterns = [
     path('compare/', CompareAPIView.as_view(), name='compare-api'),
     path('admin/check/', admin_check),
     path('products/special-highlights/', SpecialHighlightsView.as_view()),
+    path('products/recently-viewed/', recently_viewed_products, name='recently-viewed'),
     path('', include(router.urls)),
 ]

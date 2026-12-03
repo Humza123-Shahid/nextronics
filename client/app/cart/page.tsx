@@ -44,6 +44,18 @@ export interface Cart {
     user: number | null;
     session_key: string | null;
     items: CartItem[]; // Accessed via related_name='items' from CartItem
+    total_price?: number;
+    pricing?: {
+        subtotal: number;
+        discount: number;
+        final_total: number;
+        applied_bundles: {
+            bundle_id: number;
+            name: string;
+            sets_applied: number;
+            saved: number;
+        }[];
+    };
     created_at: string;
     updated_at: string;
 }
@@ -409,6 +421,7 @@ export default function CartPage() {
                 billing_address: addressIdBilling,
                 notes,
                 subtotal: Number(subtotal),
+                discount_total: Number(discountTotal),
                 shipping_total: Number(shipping),
                 grand_total: Number(total),
             };
@@ -517,6 +530,12 @@ export default function CartPage() {
                                         <td style="padding: 6px 0; color: #4b5563;">Subtotal</td>
                                         <td style="padding: 6px 0; text-align: right; font-weight: 500; color: #111827;">$${subtotal.toFixed(2)}</td>
                                     </tr>
+                                    ${discountTotal > 0 ? `
+                                    <tr>
+                                        <td style="padding: 6px 0; color: #15803d; font-weight: 600;">Bundle Discount</td>
+                                        <td style="padding: 6px 0; text-align: right; font-weight: 600; color: #15803d;">-$${discountTotal.toFixed(2)}</td>
+                                    </tr>
+                                    ` : ''}
                                     <tr>
                                         <td style="padding: 6px 0; color: #4b5563;">Shipping Fee</td>
                                         <td style="padding: 6px 0; text-align: right; font-weight: 500; color: #111827;">$${shipping.toFixed(2)}</td>
@@ -647,17 +666,28 @@ export default function CartPage() {
 
     // --- Price Calculations ---
     // cart.items references the related_name='items' from CartItem model
+    // const items = cart?.items || [];
+    // console.log(items);
+    // const subtotal = items.reduce((sum, item) => {
+    //     const variant = item.product_variant_detail;
+    //     const effectivePrice = variant.price_override ?? variant.product_detail.price;
+    //     return sum + Number(effectivePrice) * item.quantity;
+    // }, 0);
+
+    // // const shipping = subtotal > 100 || subtotal === 0 ? 0 : 15.0;
+    // const shipping = subtotal > 0 ? 100 : 0;
+    // const total = subtotal + shipping;
     const items = cart?.items || [];
-    console.log(items);
     const subtotal = items.reduce((sum, item) => {
         const variant = item.product_variant_detail;
         const effectivePrice = variant.price_override ?? variant.product_detail.price;
         return sum + Number(effectivePrice) * item.quantity;
     }, 0);
 
-    // const shipping = subtotal > 100 || subtotal === 0 ? 0 : 15.0;
+    const discountTotal = Number(cart?.pricing?.discount || 0);
+    const appliedBundles = cart?.pricing?.applied_bundles || [];
     const shipping = subtotal > 0 ? 100 : 0;
-    const total = subtotal + shipping;
+    const total = Math.max(0, subtotal - discountTotal) + shipping;
 
     // --- Loading State ---
     if (loading && !cart) {
@@ -851,7 +881,7 @@ export default function CartPage() {
                             <div>
                                 <h2 className="text-lg font-bold text-gray-900 mb-4">Order Summary</h2>
 
-                                <div className="space-y-3 text-sm border-b border-gray-100 pb-4">
+                                {/* <div className="space-y-3 text-sm border-b border-gray-100 pb-4">
                                     <div className="flex justify-between text-gray-600">
                                         <span>Subtotal</span>
                                         <span className="font-medium text-gray-900">${subtotal.toFixed(2)}</span>
@@ -862,8 +892,38 @@ export default function CartPage() {
                                             {`$${shipping.toFixed(2)}`}
                                         </span>
                                     </div>
-                                </div>
+                                </div> */}
+                                <div className="space-y-3 text-sm border-b border-gray-100 pb-4">
+                                    <div className="flex justify-between text-gray-600">
+                                        <span>Subtotal</span>
+                                        <span className="font-medium text-gray-900">${subtotal.toFixed(2)}</span>
+                                    </div>
 
+                                    {/* Whole-bundle discount box (only renders when all items of a bundle are in the cart) */}
+                                    {discountTotal > 0 && (
+                                        <div className="bg-green-50 border border-green-200 rounded-xl p-3 space-y-1.5">
+                                            {appliedBundles.map((bundle) => (
+                                                <div
+                                                    key={bundle.bundle_id}
+                                                    className="flex justify-between items-center text-xs font-semibold text-green-700"
+                                                >
+                                                    <span>
+                                                        Bundle Discount: {bundle.name}{' '}
+                                                        {bundle.sets_applied > 1 ? `(x${bundle.sets_applied})` : ''}
+                                                    </span>
+                                                    <span>-${Number(bundle.saved).toFixed(2)}</span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+
+                                    <div className="flex justify-between text-gray-600">
+                                        <span>Estimated Shipping</span>
+                                        <span className="font-medium text-gray-900">
+                                            {`$${shipping.toFixed(2)}`}
+                                        </span>
+                                    </div>
+                                </div>
                                 <div className="flex justify-between items-center text-base font-bold text-gray-900 my-4">
                                     <span>Total</span>
                                     <span>${total.toFixed(2)}</span>

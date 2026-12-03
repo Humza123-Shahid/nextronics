@@ -16,7 +16,7 @@ import { Star, ShoppingBag, CheckCircle, XCircle, Truck, ShieldCheck, ArrowRight
 import { type ProductVariant, type Product, type Category, type Brand } from "../../components/data";
 import { type Cart } from "../../types/cart"; // Adjust import path to match your Cart type
 import CartDrawer from "../../components/CartDrawer";
-
+import FrequentlyBoughtTogether from '../../components/FrequentlyBoughtTogether';
 
 
 // Fetch single product data from Django API
@@ -66,7 +66,30 @@ import CartDrawer from "../../components/CartDrawer";
 //     description: product.meta_description || product.short_description || product.description,
 //   };
 // }
+async function getProductAndBundle(id: string) {
+  const [productRes, bundleRes] = await Promise.all([
+    fetch(`http://127.0.0.1:8080/api/products/${id}/`, { cache: 'no-store' }),
+    fetch(`http://127.0.0.1:8080/api/products/${id}/bundles/`, { cache: 'no-store' }),
+  ]);
 
+  if (!productRes.ok) {
+    throw new Error('Failed to fetch product');
+  }
+
+  const productNew = await productRes.json();
+  let bundle = null;
+
+  if (bundleRes.ok && bundleRes.status !== 204) {
+    const bundleText = await bundleRes.text();
+    if (bundleText.trim()) {
+      bundle = JSON.parse(bundleText);
+    }
+  }
+  console.log(bundleRes)
+  //const bundle = bundleRes.ok ? await bundleRes.json() : null;
+
+  return { productNew, bundle };
+}
 // export default async function ProductDetailPage({ params }: { params: { id: string } }) {
 export default function ProductDetailPage() {
 
@@ -84,6 +107,8 @@ export default function ProductDetailPage() {
   const router = useRouter();
   const params = useParams();
   const [product, setProduct] = useState<Product | null>(null);
+  const [productNew, setProductNew] = useState<any>(null);
+  const [bundle, setBundle] = useState<any>(null);
   const [category, setCategory] = useState<Category | null>(null);
   const [brand, setBrand] = useState<Brand | null>(null);
   const [loading, setLoading] = useState(true);
@@ -92,8 +117,26 @@ export default function ProductDetailPage() {
   // 1. Add the quantity state
   const [quantity, setQuantity] = useState<number>(1);
   const [isCartOpen, setIsCartOpen] = useState(false);
-  const [cart, setCart] = useState<Cart | null>(null);
+  const [cart, setCart] = useState<Cart | null>(null)
 
+  // const { productNew, bundle } = await getProductAndBundle(productId!.toString());
+
+  // const selectedVariant = productNew.variants[0];
+  // const primaryPrice = Number(selectedVariant.price_override ?? productNew.price);
+
+
+  useEffect(() => {
+    if (!productId) return;
+
+    getProductAndBundle(productId.toString())
+      .then(({ productNew: fetchedProduct, bundle: fetchedBundle }) => {
+        setProductNew(fetchedProduct);
+        setBundle(fetchedBundle);
+      })
+      .catch((err) => {
+        console.error("Failed to load product and bundle:", err);
+      });
+  }, [productId]);
   const fetchCart = async () => {
     try {
       const token = await getAuthCookie();
@@ -488,6 +531,23 @@ export default function ProductDetailPage() {
             </div>
           </div>
         </div>
+        {bundle && bundle.items?.length > 0 && productNew?.variants?.[0] && (() => {
+          const selectedVariant = productNew.variants[0];
+          const primaryPrice = Number(selectedVariant.price_override ?? productNew.price);
+
+          return (
+            <FrequentlyBoughtTogether
+              primaryVariant={{
+                id: selectedVariant.id,
+                name: `${productNew.name} (${selectedVariant.name})`,
+                price: primaryPrice,
+                image: selectedVariant.image || productNew.image,
+              }}
+              bundleItems={bundle.items}
+              discountPercentage={Number(bundle.discount_value)}
+            />
+          );
+        })()}
         <RecentlyViewedCarousel excludeProductId={Number(productId)} />
       </div>
       <Footer />

@@ -1,6 +1,8 @@
 from rest_framework import serializers
 from .models import User, Address,Contact,WishlistItem,Wishlist, Category, Brand,OrderStatusHistory, Product, ProductVariant, AttributeValue, Inventory, Warehouse, Cart, CartItem, Order, OrderItem, Payment, ShippingMethod, Shipment, Notification, Testimonial, Social,PageVisit
 from django.db.models import F
+from decimal import Decimal
+from .services import get_cart_summary, calculate_per_variant_discounts
 from django.db import transaction
 
 class UserSerializer(serializers.ModelSerializer):
@@ -201,14 +203,25 @@ class CartSerializer(serializers.ModelSerializer):
         # 2. Bind the extra fields cleanly during field initialization
         fields['items'] = CartItemSerializer(many=True, read_only=True) # or pass the proper arguments
         fields['total_price'] = serializers.SerializerMethodField()
-        
+        fields['pricing'] = serializers.SerializerMethodField()
         return fields
         
+    # def get_total_price(self, obj):
+    #     return sum(
+    #         float(item.product_variant.price_override or item.product_variant.product.price) * item.quantity
+    #         for item in obj.items.all()
+    #     )
+
+    def _get_cached_summary(self, obj):
+        if not hasattr(obj, '_cart_summary'):
+            obj._cart_summary = get_cart_summary(obj)
+        return obj._cart_summary
+
     def get_total_price(self, obj):
-        return sum(
-            float(item.product_variant.price_override or item.product_variant.product.price) * item.quantity
-            for item in obj.items.all()
-        )
+        return self._get_cached_summary(obj)['final_total']
+
+    def get_pricing(self, obj):
+        return self._get_cached_summary(obj)
 
 
 # class OrderSerializer(serializers.ModelSerializer):
@@ -448,17 +461,86 @@ class OrderSerializer(serializers.ModelSerializer):
     #             cart.items.all().delete()
 
     #         return order
+    # def create(self, validated_data):
+    #     request = self.context.get('request')
+    #     is_admin = self._is_admin_panel(request)
+
+    #     with transaction.atomic():
+    #         # Lock the cart row: a double-click or retry waits here, then finds an empty cart
+    #         # instead of creating a second order from the same items.
+    #         cart = Cart.objects.select_for_update().get(pk=validated_data['cart'].pk)
+    #         #validated_data['cart'] = cart
+
+    #         # Sorted by product so concurrent checkouts lock product rows in the same order (avoids deadlocks)
+    #         items = list(
+    #             cart.items
+    #             .select_related('product_variant__product')
+    #             .order_by('product_variant__product_id')
+    #         )
+
+    #         if not is_admin and not items:
+    #             raise serializers.ValidationError({"detail": "Cart is empty."})
+
+    #         order = Order.objects.create(**validated_data)
+    #         # After order is successfully created
+    #         OrderStatusHistory.objects.create(
+    #             order=order,
+    #             status=order.status,  # 'pending'
+    #             notes="Order placed successfully."
+    #         )
+    #         if not is_admin:
+    #             total = 0
+    #             for cart_item in items:
+    #                 variant = cart_item.product_variant
+    #                 product = variant.product
+
+    #                 if not variant.is_active or not product.is_active:
+    #                     raise serializers.ValidationError(
+    #                         {"detail": f"{product.name} is no longer available."}
+    #                     )
+
+    #                 unit_price = (
+    #                     variant.price_override
+    #                     if variant.price_override is not None
+    #                     else product.price
+    #                 )
+    #                 item_subtotal = unit_price * cart_item.quantity
+
+    #                 # Atomic check + decrement. If stock is short, nothing is updated and we roll back.
+    #                 updated = Product.objects.filter(
+    #                     id=product.id,
+    #                     stock_quantity__gte=cart_item.quantity,
+    #                 ).update(stock_quantity=F('stock_quantity') - cart_item.quantity)
+    #                 if not updated:
+    #                     raise serializers.ValidationError(
+    #                         {"detail": f"Insufficient stock for {product.name}."}
+    #                     )
+
+    #                 OrderItem.objects.create(
+    #                     order=order,
+    #                     product=product,
+    #                     product_variant=variant,
+    #                     product_name_snapshot=product.name,
+    #                     sku_snapshot=variant.sku,
+    #                     unit_price=unit_price,
+    #                     quantity=cart_item.quantity,
+    #                     subtotal=item_subtotal,
+    #                 )
+    #                 total += item_subtotal
+
+    #             # order.total_amount = total  # use your actual total field name
+    #             # order.save(update_fields=['total_amount'])
+
+    #             cart.items.all().delete()
+
+    #     return order
     def create(self, validated_data):
         request = self.context.get('request')
         is_admin = self._is_admin_panel(request)
 
         with transaction.atomic():
-            # Lock the cart row: a double-click or retry waits here, then finds an empty cart
-            # instead of creating a second order from the same items.
             cart = Cart.objects.select_for_update().get(pk=validated_data['cart'].pk)
-            #validated_data['cart'] = cart
 
-            # Sorted by product so concurrent checkouts lock product rows in the same order (avoids deadlocks)
             items = list(
                 cart.items
                 .select_related('product_variant__product')
@@ -468,15 +550,34 @@ class OrderSerializer(serializers.ModelSerializer):
             if not is_admin and not items:
                 raise serializers.ValidationError({"detail": "Cart is empty."})
 
+            if not is_admin:
+                # 1. Calculate server-authoritative bundle summary & per-item discounts
+                summary = get_cart_summary(cart)
+                variant_discounts = calculate_per_variant_discounts(items)
+
+                subtotal = Decimal(str(summary['subtotal']))
+                bundle_discount = Decimal(str(summary['discount']))
+                existing_discount = Decimal(str(validated_data.get('discount_total', 0)))
+                shipping_total = Decimal(str(validated_data.get('shipping_total', 0)))
+                tax_total = Decimal(str(validated_data.get('tax_total', 0)))
+
+                total_discount = existing_discount + bundle_discount
+                grand_total = max(Decimal('0.00'), subtotal - total_discount + shipping_total + tax_total)
+
+                validated_data['subtotal'] = subtotal
+                validated_data['discount_total'] = total_discount
+                validated_data['grand_total'] = grand_total
+                validated_data['applied_bundles_snapshot'] = summary['applied_bundles']
+
             order = Order.objects.create(**validated_data)
-            # After order is successfully created
+
             OrderStatusHistory.objects.create(
                 order=order,
-                status=order.status,  # 'pending'
+                status=order.status,
                 notes="Order placed successfully."
             )
+
             if not is_admin:
-                total = 0
                 for cart_item in items:
                     variant = cart_item.product_variant
                     product = variant.product
@@ -491,9 +592,10 @@ class OrderSerializer(serializers.ModelSerializer):
                         if variant.price_override is not None
                         else product.price
                     )
-                    item_subtotal = unit_price * cart_item.quantity
+                    raw_line_subtotal = unit_price * cart_item.quantity
+                    line_discount = variant_discounts.get(variant.id, Decimal('0.00'))
+                    final_line_subtotal = max(Decimal('0.00'), raw_line_subtotal - line_discount)
 
-                    # Atomic check + decrement. If stock is short, nothing is updated and we roll back.
                     updated = Product.objects.filter(
                         id=product.id,
                         stock_quantity__gte=cart_item.quantity,
@@ -511,12 +613,9 @@ class OrderSerializer(serializers.ModelSerializer):
                         sku_snapshot=variant.sku,
                         unit_price=unit_price,
                         quantity=cart_item.quantity,
-                        subtotal=item_subtotal,
+                        discount_amount=line_discount,
+                        subtotal=final_line_subtotal,
                     )
-                    total += item_subtotal
-
-                # order.total_amount = total  # use your actual total field name
-                # order.save(update_fields=['total_amount'])
 
                 cart.items.all().delete()
 

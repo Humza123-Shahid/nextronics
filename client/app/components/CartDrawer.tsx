@@ -117,6 +117,10 @@ export default function CartDrawer({
         const unitPrice = Number(item.product_variant_detail.price_override ?? item.product_variant_detail.product_detail.price);
         return sum + unitPrice * item.quantity;
     }, 0);
+    const pricing = (cart as any)?.pricing;
+    const discountTotal = Number(pricing?.discount || 0);
+    const appliedBundles = pricing?.applied_bundles || [];
+    const finalTotal = pricing ? Number(pricing.final_total) : subtotal;
 
     return (
         <div className="fixed inset-0 z-50 flex justify-end">
@@ -230,12 +234,57 @@ export default function CartDrawer({
                 </div>
 
                 {/* Sticky Footer */}
-                {items.length > 0 && (
+                {/* {items.length > 0 && (
                     <div className="p-5 border-t border-gray-200 bg-gray-50 space-y-3">
                         <div className="flex items-center justify-between text-base font-bold text-gray-900">
                             <span>Subtotal</span>
                             <span>${subtotal.toFixed(2)}</span>
                         </div>
+                        
+                        <p className="text-xs text-gray-500">
+                            Shipping and taxes calculated at checkout.
+                        </p>
+                        <Link
+                            href="/cart"
+                            onClick={onClose}
+                            className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-5 rounded-xl flex items-center justify-center gap-2 transition"
+                        >
+                            Proceed to Checkout
+                            <ArrowRight className="w-4 h-4" />
+                        </Link>
+                    </div>
+                )} */}
+                {items.length > 0 && (
+                    <div className="p-5 border-t border-gray-200 bg-gray-50 space-y-3">
+                        <div className="space-y-1.5 text-sm">
+                            <div className="flex items-center justify-between text-gray-600">
+                                <span>Subtotal</span>
+                                <span className="font-medium text-gray-900">${subtotal.toFixed(2)}</span>
+                            </div>
+
+                            {/* Whole-bundle discount shown ONLY if a complete bundle is in the cart */}
+                            {discountTotal > 0 && (
+                                <div className="bg-green-50 border border-green-200 rounded-lg p-2 space-y-1">
+                                    {appliedBundles.map((bundle: any) => (
+                                        <div
+                                            key={bundle.bundle_id}
+                                            className="flex items-center justify-between text-xs font-semibold text-green-700"
+                                        >
+                                            <span>
+                                                {bundle.name} {bundle.sets_applied > 1 ? `(x${bundle.sets_applied})` : ''}
+                                            </span>
+                                            <span>-${Number(bundle.saved).toFixed(2)}</span>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+
+                        <div className="flex items-center justify-between text-base font-bold text-gray-900 pt-2 border-t border-gray-200">
+                            <span>Estimated Total</span>
+                            <span>${finalTotal.toFixed(2)}</span>
+                        </div>
+
                         <p className="text-xs text-gray-500">
                             Shipping and taxes calculated at checkout.
                         </p>

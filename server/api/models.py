@@ -116,6 +116,35 @@ class ProductVariant(models.Model):
     image = models.ImageField(upload_to='variants/', blank=True, null=True)
     is_active = models.BooleanField(default=True)
 
+
+class Bundle(models.Model):
+    DISCOUNT_TYPES = (
+        ('PERCENTAGE', 'Percentage'),
+        ('FIXED', 'Fixed Amount'),
+    )
+    name = models.CharField(max_length=255) # e.g., "Laptop Essentials Pack"
+    primary_variant = models.ForeignKey(
+        'ProductVariant', on_delete=models.CASCADE, related_name='primary_bundles'
+    )
+    discount_type = models.CharField(max_length=15, choices=DISCOUNT_TYPES, default='PERCENTAGE')
+    discount_value = models.DecimalField(max_digits=10, decimal_places=2) # e.g., 10.00
+    is_active = models.BooleanField(default=True)
+
+    def __str__(self):
+        return self.name
+
+
+class BundleItem(models.Model):
+    bundle = models.ForeignKey(Bundle, on_delete=models.CASCADE, related_name='items')
+    product_variant = models.ForeignKey('ProductVariant', on_delete=models.CASCADE)
+    quantity = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        unique_together = ('bundle', 'product_variant')
+
+    def __str__(self):
+        return f"{self.quantity}x {self.product_variant} in {self.bundle.name}"
+
 class Warehouse(models.Model):
     name = models.CharField(max_length=150)
     address = models.CharField(max_length=255)
@@ -207,6 +236,7 @@ class Order(models.Model):
     grand_total = models.DecimalField(max_digits=12, decimal_places=2)
     currency = models.CharField(max_length=10, default='USD')
     notes = models.TextField(blank=True)
+    applied_bundles_snapshot = models.JSONField(default=list, blank=True)
     placed_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     # def update_status(self, new_status, notes=""):
@@ -231,6 +261,7 @@ class OrderItem(models.Model):
     sku_snapshot = models.CharField(max_length=100)
     unit_price = models.DecimalField(max_digits=10, decimal_places=2)
     quantity = models.PositiveIntegerField()
+    discount_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     subtotal = models.DecimalField(max_digits=12, decimal_places=2)
 
 

@@ -14,14 +14,14 @@ from rest_framework import viewsets, status, permissions, filters, mixins
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
-from .models import User, Address, Category,WishlistItem,Wishlist, Brand, Product, ProductVariant, AttributeValue, Inventory, Warehouse, Cart, CartItem, Order, OrderItem, Payment, ShippingMethod, Shipment, Notification, Testimonial, Social,PageVisit
+from .models import User, Bundle, Address, Category,WishlistItem,Wishlist, Brand, Product, ProductVariant, AttributeValue, Inventory, Warehouse, Cart, CartItem, Order, OrderItem, Payment, ShippingMethod, Shipment, Notification, Testimonial, Social,PageVisit
 from .serializers import UserSerializer,ContactCreateSerializer,WishlistItemSerializer,WishlistSerializer,OrderDetailSerializer, AddressSerializer, CategorySerializer, BrandSerializer, ProductSerializer, ProductVariantSerializer, AttributeValueSerializer, InventorySerializer, WarehouseSerializer, CartSerializer, CartItemSerializer, OrderSerializer, OrderItemSerializer, PaymentSerializer, ShippingMethodSerializer, ShipmentSerializer, NotificationSerializer, TestimonialSerializer, SocialSerializer,PageVisitSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework.authentication import SessionAuthentication
 import uuid
 from decimal import Decimal
-
+from .services import get_variant_price
 from django.conf import settings
 from django.core.mail import send_mail
 from django.utils import timezone
@@ -382,6 +382,40 @@ class CartItemViewSet(viewsets.ModelViewSet):
             
         return CartItem.objects.none()
 
+
+class ProductBundleView(APIView):
+    def get(self, request, product_id):
+        bundle = (
+            Bundle.objects.filter(
+                is_active=True,
+                primary_variant__product_id=product_id
+            )
+            .prefetch_related('items__product_variant__product')
+            .first()
+        )
+
+        if not bundle:
+            return Response(None, status=status.HTTP_200_OK)
+
+        items_data = []
+        for item in bundle.items.all():
+            variant = item.product_variant
+            items_data.append({
+                'id': variant.id,
+                # 'name': f"{variant.product.name} ({variant.name})",
+                'name': f"{variant.product.name}",
+                'price': float(get_variant_price(variant)),
+                'image': variant.image.url if getattr(variant, 'image', None) else '',
+                'quantity': item.quantity,
+            })
+
+        return Response({
+            'id': bundle.id,
+            'name': bundle.name,
+            'discount_type': bundle.discount_type,
+            'discount_value': float(bundle.discount_value),
+            'items': items_data,
+        }, status=status.HTTP_200_OK)
 
 class AddToCartView(APIView):
     def post(self, request):

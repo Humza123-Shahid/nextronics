@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import User, Address,Contact,WishlistItem,Wishlist, Category, Brand,OrderStatusHistory, Product, ProductVariant, AttributeValue, Inventory, Warehouse, Cart, CartItem, Order, OrderItem, Payment, ShippingMethod, Shipment, Notification, Testimonial, Social,PageVisit
+from .models import User,Bundle,BundleItem, Address,Contact,WishlistItem,Wishlist, Category, Brand,OrderStatusHistory, Product, ProductVariant, AttributeValue, Inventory, Warehouse, Cart, CartItem, Order, OrderItem, Payment, ShippingMethod, Shipment, Notification, Testimonial, Social,PageVisit
 from django.db.models import F
 from decimal import Decimal
 from .services import get_cart_summary, calculate_per_variant_discounts
@@ -113,6 +113,19 @@ class ProductVariantSerializer(serializers.ModelSerializer):
         rep['product_id'] = instance.product_id
         rep['product_name'] = instance.product.name if instance.product else None
         return rep   
+
+
+class BundleSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Bundle
+        fields = '__all__'
+
+
+class BundleItemSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = BundleItem
+        fields = '__all__'
+
 
 class AttributeValueSerializer(serializers.ModelSerializer):
     class Meta:
@@ -557,11 +570,12 @@ class OrderSerializer(serializers.ModelSerializer):
 
                 subtotal = Decimal(str(summary['subtotal']))
                 bundle_discount = Decimal(str(summary['discount']))
-                existing_discount = Decimal(str(validated_data.get('discount_total', 0)))
+                #existing_discount = Decimal(str(validated_data.get('discount_total', 0)))
                 shipping_total = Decimal(str(validated_data.get('shipping_total', 0)))
                 tax_total = Decimal(str(validated_data.get('tax_total', 0)))
 
-                total_discount = existing_discount + bundle_discount
+                # total_discount = existing_discount + bundle_discount
+                total_discount = bundle_discount
                 grand_total = max(Decimal('0.00'), subtotal - total_discount + shipping_total + tax_total)
 
                 validated_data['subtotal'] = subtotal

@@ -3,7 +3,7 @@ from . import views
 from rest_framework.routers import DefaultRouter
 from .views import (
     UserViewSet, AddressViewSet, CategoryViewSet, BrandViewSet, ProductViewSet,
-    ProductVariantViewSet, AttributeValueViewSet, InventoryViewSet, WarehouseViewSet,
+    ProductVariantViewSet,BundleViewSet,BundleItemViewSet, AttributeValueViewSet, InventoryViewSet, WarehouseViewSet,
     CartViewSet, CartItemViewSet, OrderViewSet, OrderItemViewSet, PaymentViewSet,
     ShippingMethodViewSet, ShipmentViewSet, NotificationViewSet,ContactViewSet, TestimonialViewSet,OrderDetailViewSet,
     SocialViewSet, PageVisitViewSet,ProductBundleView, login_view, signup_view,admin_check,SpecialHighlightsView,AddToCartView,CompareAPIView,recently_viewed_products
@@ -16,6 +16,8 @@ router.register(r'categories', CategoryViewSet)
 router.register(r'brands', BrandViewSet)
 router.register(r'products', ProductViewSet)
 router.register(r'product-variants', ProductVariantViewSet)
+router.register(r'bundles', BundleViewSet)
+router.register(r'bundle-items', BundleItemViewSet)
 router.register(r'attribute-values', AttributeValueViewSet)
 router.register(r'inventories', InventoryViewSet)
 router.register(r'warehouses', WarehouseViewSet)

@@ -26,6 +26,8 @@ import {
   Testimonial,
   Social,
   Contact,
+  Bundle,
+  BundleItem,
 } from "../types";
 import { api } from "../services/api";
 import { getAuthCookie } from "@/admin/actions/auth";
@@ -88,6 +90,34 @@ interface AdminContextType {
   setSelectedProductVariantForEdit: (variant: ProductVariant | null) => void;
   isAddProductVariantModalOpen: boolean;
   setIsAddProductVariantModalOpen: (open: boolean) => void;
+
+
+  // Bundles CRUD & State
+  bundles: Bundle[];
+  fetchBundles: () => Promise<void>;
+  addBundle: (bundle: Omit<Bundle, "id"> | Record<string, any>) => Promise<void>;
+  updateBundle: (id: number | string, bundle: Partial<Bundle> | Record<string, any>) => Promise<void>;
+  deleteBundle: (id: number | string) => Promise<void>;
+  selectedBundleForView: Bundle | null;
+  setSelectedBundleForView: (bundle: Bundle | null) => void;
+  selectedBundleForEdit: Bundle | null;
+  setSelectedBundleForEdit: (bundle: Bundle | null) => void;
+  isAddBundleModalOpen: boolean;
+  setIsAddBundleModalOpen: (open: boolean) => void;
+
+
+  // BundleItems CRUD & State
+  bundleItems: BundleItem[];
+  fetchBundleItems: () => Promise<void>;
+  addBundleItem: (item: Omit<BundleItem, "id"> | Record<string, any>) => Promise<void>;
+  updateBundleItem: (id: number | string, item: Partial<BundleItem> | Record<string, any>) => Promise<void>;
+  deleteBundleItem: (id: number | string) => Promise<void>;
+  selectedBundleItemForView: BundleItem | null;
+  setSelectedBundleItemForView: (item: BundleItem | null) => void;
+  selectedBundleItemForEdit: BundleItem | null;
+  setSelectedBundleItemForEdit: (item: BundleItem | null) => void;
+  isAddBundleItemModalOpen: boolean;
+  setIsAddBundleItemModalOpen: (open: boolean) => void;
 
   // // Notification CRUD
   // notifications: Notification[];
@@ -993,6 +1023,278 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     await api.delete(`/products/${id}/`, token || undefined);
     setProducts((prev) => prev.filter((p) => p.id !== id));
   };
+
+  // Bundles State & Modals
+  const [bundles, setBundles] = useState<Bundle[]>([]);
+  const [selectedBundleForView, setSelectedBundleForView] = useState<Bundle | null>(null);
+  const [selectedBundleForEdit, setSelectedBundleForEdit] = useState<Bundle | null>(null);
+  const [isAddBundleModalOpen, setIsAddBundleModalOpen] = useState<boolean>(false);
+
+  // Foreign key helper: Map primary_variant ID -> Product Name (SKU)
+  const enrichBundleWithRelationNames = useCallback(
+    (bundle: any, variants: ProductVariant[], prods: Product[]): Bundle => {
+      const variantId =
+        bundle.primary_variant_id ??
+        (typeof bundle.primary_variant === "object"
+          ? bundle.primary_variant?.id
+          : bundle.primary_variant);
+
+      const matchedVariant = variants.find((v) => Number(v.id) === Number(variantId));
+
+      const parentProductId =
+        matchedVariant?.product_id ??
+        (typeof matchedVariant?.product === "object"
+          ? (matchedVariant.product as any)?.id
+          : matchedVariant?.product);
+
+      const matchedProduct = prods.find((p) => Number(p.id) === Number(parentProductId));
+
+      const productName =
+        matchedProduct?.name ||
+        (typeof matchedVariant?.product === "object"
+          ? (matchedVariant.product as any)?.name
+          : null) ||
+        bundle.product_name ||
+        "Product";
+
+      const variantSku =
+        matchedVariant?.sku ||
+        (typeof bundle.primary_variant === "object"
+          ? bundle.primary_variant?.sku
+          : null) ||
+        bundle.primary_variant_sku ||
+        (variantId ? `Variant #${variantId}` : "N/A");
+
+      const variantLabel = variantId ? `${productName} (${variantSku})` : "N/A";
+
+      return {
+        ...bundle,
+        primary_variant: variantId ? Number(variantId) : null,
+        primary_variant_id: variantId ? Number(variantId) : null,
+        product_name: productName,
+        primary_variant_sku: variantSku,
+        primary_variant_label: variantLabel,
+        is_active: Boolean(bundle.is_active ?? true),
+      };
+    },
+    []
+  );
+
+  const fetchBundles = useCallback(async () => {
+    try {
+      const token = await getAuthToken();
+      if (!token) return;
+      const data = await api.get<Bundle[]>("/bundles/", token || undefined);
+      const mapped = data.map((b) =>
+        enrichBundleWithRelationNames(b, productVariants, products)
+      );
+      setBundles(mapped);
+    } catch (err: any) {
+      console.error("Failed to fetch bundles:", err);
+    }
+  }, [productVariants, products, enrichBundleWithRelationNames, getAuthToken]);
+
+  const addBundle = async (newBundle: Omit<Bundle, "id"> | Record<string, any>) => {
+    const token = await getAuthToken();
+    const payload = {
+      name: newBundle.name,
+      primary_variant: Number(newBundle.primary_variant),
+      //discount_type: newBundle.discount_type || "PERCENTAGE",
+      discount_value: Number(newBundle.discount_value),
+      is_active: Boolean(newBundle.is_active ?? true),
+    };
+    const created = await api.post<Bundle>("/bundles/", payload, token || undefined);
+    const enriched = enrichBundleWithRelationNames(created, productVariants, products);
+    setBundles((prev) => [enriched, ...prev]);
+  };
+
+  const updateBundle = async (
+    id: number | string,
+    updatedFields: Partial<Bundle> | Record<string, any>
+  ) => {
+    const token = await getAuthToken();
+    const payload: Record<string, any> = {
+      ...updatedFields,
+    };
+    if (updatedFields.primary_variant !== undefined) {
+      payload.primary_variant = Number(updatedFields.primary_variant);
+    }
+    if (updatedFields.discount_value !== undefined) {
+      payload.discount_value = Number(updatedFields.discount_value);
+    }
+    if (updatedFields.is_active !== undefined) {
+      payload.is_active = Boolean(updatedFields.is_active);
+    }
+
+    const updated = await api.patch<Bundle>(`/bundles/${id}/`, payload, token || undefined);
+    const enriched = enrichBundleWithRelationNames(updated, productVariants, products);
+    setBundles((prev) => prev.map((b) => (b.id === id ? enriched : b)));
+  };
+
+  const deleteBundle = async (id: number | string) => {
+    const token = await getAuthToken();
+    await api.delete(`/bundles/${id}/`, token || undefined);
+    setBundles((prev) => prev.filter((b) => b.id !== id));
+  };
+
+  useEffect(() => {
+    if (!initialFetchRef.current.bundles) {
+      initialFetchRef.current.bundles = true;
+      fetchBundles();
+    }
+  }, [fetchBundles]);
+
+  useEffect(() => {
+    if (bundles.length > 0) {
+      setBundles((prev) =>
+        prev.map((b) => enrichBundleWithRelationNames(b, productVariants, products))
+      );
+    }
+  }, [productVariants, products, enrichBundleWithRelationNames]);
+
+
+  // BundleItems State & Modals
+  const [bundleItems, setBundleItems] = useState<BundleItem[]>([]);
+  const [selectedBundleItemForView, setSelectedBundleItemForView] = useState<BundleItem | null>(null);
+  const [selectedBundleItemForEdit, setSelectedBundleItemForEdit] = useState<BundleItem | null>(null);
+  const [isAddBundleItemModalOpen, setIsAddBundleItemModalOpen] = useState<boolean>(false);
+
+  // Foreign key helper: Map bundle ID -> Bundle Name, and product_variant ID -> Product Name (SKU)
+  const enrichBundleItemWithRelationNames = useCallback(
+    (item: any, bundleList: Bundle[], variants: ProductVariant[], prods: Product[]): BundleItem => {
+      const bundleId =
+        item.bundle_id ??
+        (typeof item.bundle === "object" ? item.bundle?.id : item.bundle);
+
+      const variantId =
+        item.product_variant_id ??
+        (typeof item.product_variant === "object"
+          ? item.product_variant?.id
+          : item.product_variant);
+
+      const matchedBundle = bundleList.find((b) => Number(b.id) === Number(bundleId));
+      const matchedVariant = variants.find((v) => Number(v.id) === Number(variantId));
+
+      const parentProductId =
+        matchedVariant?.product_id ??
+        (typeof matchedVariant?.product === "object"
+          ? (matchedVariant.product as any)?.id
+          : matchedVariant?.product);
+
+      const matchedProduct = prods.find((p) => Number(p.id) === Number(parentProductId));
+
+      const bundleName =
+        matchedBundle?.name ||
+        (typeof item.bundle === "object" ? item.bundle?.name : null) ||
+        item.bundle_name ||
+        (bundleId ? `Bundle #${bundleId}` : "N/A");
+
+      const productName =
+        matchedProduct?.name ||
+        (typeof matchedVariant?.product === "object"
+          ? (matchedVariant.product as any)?.name
+          : null) ||
+        item.product_name ||
+        "Product";
+
+      const variantSku =
+        matchedVariant?.sku ||
+        (typeof item.product_variant === "object"
+          ? item.product_variant?.sku
+          : null) ||
+        item.product_variant_sku ||
+        (variantId ? `Variant #${variantId}` : "N/A");
+
+      const variantLabel = variantId ? `${productName} (${variantSku})` : "N/A";
+
+      return {
+        ...item,
+        bundle: bundleId ? Number(bundleId) : null,
+        bundle_id: bundleId ? Number(bundleId) : null,
+        bundle_name: bundleName,
+        product_variant: variantId ? Number(variantId) : null,
+        product_variant_id: variantId ? Number(variantId) : null,
+        product_name: productName,
+        product_variant_sku: variantSku,
+        product_variant_label: variantLabel,
+        quantity: Number(item.quantity ?? 1),
+      };
+    },
+    []
+  );
+
+  const fetchBundleItems = useCallback(async () => {
+    try {
+      const token = await getAuthToken();
+      if (!token) return;
+      const data = await api.get<BundleItem[]>("/bundle-items/", token || undefined);
+      const mapped = data.map((item) =>
+        enrichBundleItemWithRelationNames(item, bundles, productVariants, products)
+      );
+      setBundleItems(mapped);
+    } catch (err: any) {
+      console.error("Failed to fetch bundle items:", err);
+    }
+  }, [bundles, productVariants, products, enrichBundleItemWithRelationNames, getAuthToken]);
+
+  const addBundleItem = async (newItem: Omit<BundleItem, "id"> | Record<string, any>) => {
+    const token = await getAuthToken();
+    const payload = {
+      bundle: Number(newItem.bundle),
+      product_variant: Number(newItem.product_variant),
+      quantity: Math.max(1, Number(newItem.quantity) || 1),
+    };
+    const created = await api.post<BundleItem>("/bundle-items/", payload, token || undefined);
+    const enriched = enrichBundleItemWithRelationNames(created, bundles, productVariants, products);
+    setBundleItems((prev) => [enriched, ...prev]);
+  };
+
+  const updateBundleItem = async (
+    id: number | string,
+    updatedFields: Partial<BundleItem> | Record<string, any>
+  ) => {
+    const token = await getAuthToken();
+    const payload: Record<string, any> = {
+      ...updatedFields,
+    };
+    if (updatedFields.bundle !== undefined) {
+      payload.bundle = Number(updatedFields.bundle);
+    }
+    if (updatedFields.product_variant !== undefined) {
+      payload.product_variant = Number(updatedFields.product_variant);
+    }
+    if (updatedFields.quantity !== undefined) {
+      payload.quantity = Math.max(1, Number(updatedFields.quantity) || 1);
+    }
+
+    const updated = await api.patch<BundleItem>(`/bundle-items/${id}/`, payload, token || undefined);
+    const enriched = enrichBundleItemWithRelationNames(updated, bundles, productVariants, products);
+    setBundleItems((prev) => prev.map((item) => (item.id === id ? enriched : item)));
+  };
+
+  const deleteBundleItem = async (id: number | string) => {
+    const token = await getAuthToken();
+    await api.delete(`/bundle-items/${id}/`, token || undefined);
+    setBundleItems((prev) => prev.filter((item) => item.id !== id));
+  };
+
+  useEffect(() => {
+    if (!initialFetchRef.current.bundleItems) {
+      initialFetchRef.current.bundleItems = true;
+      fetchBundleItems();
+    }
+  }, [fetchBundleItems]);
+
+  useEffect(() => {
+    if (bundleItems.length > 0) {
+      setBundleItems((prev) =>
+        prev.map((item) =>
+          enrichBundleItemWithRelationNames(item, bundles, productVariants, products)
+        )
+      );
+    }
+  }, [bundles, productVariants, products, enrichBundleItemWithRelationNames]);
+
   // Warehouses State & Modals
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [selectedWarehouseForView, setSelectedWarehouseForView] = useState<Warehouse | null>(null);
@@ -2515,6 +2817,33 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
         setSelectedContactForView,
         selectedContactForEdit,
         setSelectedContactForEdit,
+
+
+        // Bundles CRUD & State
+        bundles,
+        fetchBundles,
+        addBundle,
+        updateBundle,
+        deleteBundle,
+        selectedBundleForView,
+        setSelectedBundleForView,
+        selectedBundleForEdit,
+        setSelectedBundleForEdit,
+        isAddBundleModalOpen,
+        setIsAddBundleModalOpen,
+
+        // BundleItems CRUD & State
+        bundleItems,
+        fetchBundleItems,
+        addBundleItem,
+        updateBundleItem,
+        deleteBundleItem,
+        selectedBundleItemForView,
+        setSelectedBundleItemForView,
+        selectedBundleItemForEdit,
+        setSelectedBundleItemForEdit,
+        isAddBundleItemModalOpen,
+        setIsAddBundleItemModalOpen,
       }}
     >
       {children}

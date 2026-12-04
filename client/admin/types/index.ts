@@ -386,3 +386,33 @@ export interface PageVisit {
   device_type: string;
   visited_at?: string;
 }
+
+export type DiscountType = "PERCENTAGE" | "FIXED";
+
+export interface Bundle {
+  id: number | string;
+  name: string;
+  primary_variant: number | ProductVariant | null;
+  primary_variant_id?: number | null;
+  //discount_type: DiscountType;
+  discount_value: number | string;
+  is_active: boolean;
+
+  // Optional enriched display fields populated in AdminContext
+  primary_variant_sku?: string;
+  product_name?: string;
+  primary_variant_label?: string;
+}
+
+export interface BundleItem {
+  id: number | string;
+  bundle: number | string | Record<string, any>;
+  product_variant: number | string | Record<string, any>;
+  quantity: number;
+  bundle_id?: number | null;
+  bundle_name?: string;
+  product_variant_id?: number | null;
+  product_name?: string;
+  product_variant_sku?: string;
+  product_variant_label?: string;
+}

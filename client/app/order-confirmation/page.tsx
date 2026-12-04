@@ -43,6 +43,7 @@ export interface OrderDetails {
     billing_address: OrderAddress;
     notes?: string;
     subtotal: number | string;
+    discount_total?: number | string;
     shipping_total: number | string;
     grand_total: number | string;
     status: string;
@@ -256,6 +257,10 @@ function OrderConfirmationContent() {
                             <div className="flex justify-between text-gray-600">
                                 <span>Subtotal</span>
                                 <span className="font-medium text-gray-900">${Number(order.subtotal).toFixed(2)}</span>
+                            </div>
+                            <div className="flex justify-between text-gray-600">
+                                <span>Discount Total</span>
+                                <span className="font-medium text-gray-900">-${Number(order.discount_total).toFixed(2)}</span>
                             </div>
                             <div className="flex justify-between text-gray-600">
                                 <span>Shipping Fee</span>

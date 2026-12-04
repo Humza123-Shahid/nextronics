@@ -14,8 +14,8 @@ from rest_framework import viewsets, status, permissions, filters, mixins
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
-from .models import User, Bundle, Address, Category,WishlistItem,Wishlist, Brand, Product, ProductVariant, AttributeValue, Inventory, Warehouse, Cart, CartItem, Order, OrderItem, Payment, ShippingMethod, Shipment, Notification, Testimonial, Social,PageVisit
-from .serializers import UserSerializer,ContactCreateSerializer,WishlistItemSerializer,WishlistSerializer,OrderDetailSerializer, AddressSerializer, CategorySerializer, BrandSerializer, ProductSerializer, ProductVariantSerializer, AttributeValueSerializer, InventorySerializer, WarehouseSerializer, CartSerializer, CartItemSerializer, OrderSerializer, OrderItemSerializer, PaymentSerializer, ShippingMethodSerializer, ShipmentSerializer, NotificationSerializer, TestimonialSerializer, SocialSerializer,PageVisitSerializer
+from .models import User, Bundle,BundleItem, Address, Category,WishlistItem,Wishlist, Brand, Product, ProductVariant, AttributeValue, Inventory, Warehouse, Cart, CartItem, Order, OrderItem, Payment, ShippingMethod, Shipment, Notification, Testimonial, Social,PageVisit
+from .serializers import UserSerializer,ContactCreateSerializer,WishlistItemSerializer,WishlistSerializer,OrderDetailSerializer, AddressSerializer, CategorySerializer, BrandSerializer, ProductSerializer, ProductVariantSerializer, AttributeValueSerializer, InventorySerializer, WarehouseSerializer, CartSerializer, CartItemSerializer, OrderSerializer, OrderItemSerializer, PaymentSerializer, ShippingMethodSerializer, ShipmentSerializer, NotificationSerializer, TestimonialSerializer, SocialSerializer,PageVisitSerializer,BundleItemSerializer,BundleSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework.authentication import SessionAuthentication
@@ -172,6 +172,23 @@ class ProductVariantViewSet(viewsets.ModelViewSet):
             permission_classes = [IsAuthenticated, IsAdminUserCustom]
         
         return [permission() for permission in permission_classes]
+
+
+class BundleViewSet(viewsets.ModelViewSet):
+    queryset = Bundle.objects.all()
+    serializer_class = BundleSerializer
+    authentication_classes = [JWTAuthentication]
+    permission_classes = [IsAuthenticated, IsAdminUserCustom]
+    pagination_class = None
+
+
+class BundleItemViewSet(viewsets.ModelViewSet):
+    queryset = BundleItem.objects.all()
+    serializer_class = BundleItemSerializer
+    authentication_classes = [JWTAuthentication]
+    permission_classes = [IsAuthenticated, IsAdminUserCustom]
+    pagination_class = None
+
 
 class AttributeValueViewSet(viewsets.ModelViewSet):
     queryset = AttributeValue.objects.all()
@@ -405,7 +422,12 @@ class ProductBundleView(APIView):
                 # 'name': f"{variant.product.name} ({variant.name})",
                 'name': f"{variant.product.name}",
                 'price': float(get_variant_price(variant)),
-                'image': variant.image.url if getattr(variant, 'image', None) else '',
+                # 'image': variant.image.url if getattr(variant, 'image', None) else '',
+                'image': (
+                    request.build_absolute_uri(variant.image.url)
+                    if variant.image and getattr(variant.image, 'url', None)
+                    else ''
+                ),          
                 'quantity': item.quantity,
             })
 

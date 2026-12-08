@@ -28,6 +28,7 @@ import {
   Contact,
   Bundle,
   BundleItem,
+  Coupon,
 } from "../types";
 import { api } from "../services/api";
 import { getAuthCookie } from "@/admin/actions/auth";
@@ -118,6 +119,20 @@ interface AdminContextType {
   setSelectedBundleItemForEdit: (item: BundleItem | null) => void;
   isAddBundleItemModalOpen: boolean;
   setIsAddBundleItemModalOpen: (open: boolean) => void;
+
+
+  // Coupons CRUD & State
+  coupons: Coupon[];
+  fetchCoupons: () => Promise<void>;
+  addCoupon: (coupon: Omit<Coupon, "id"> | Record<string, any>) => Promise<void>;
+  updateCoupon: (id: number | string, coupon: Partial<Coupon> | Record<string, any>) => Promise<void>;
+  deleteCoupon: (id: number | string) => Promise<void>;
+  selectedCouponForView: Coupon | null;
+  setSelectedCouponForView: (coupon: Coupon | null) => void;
+  selectedCouponForEdit: Coupon | null;
+  setSelectedCouponForEdit: (coupon: Coupon | null) => void;
+  isAddCouponModalOpen: boolean;
+  setIsAddCouponModalOpen: (open: boolean) => void;
 
   // // Notification CRUD
   // notifications: Notification[];
@@ -2505,6 +2520,89 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
   const unreadNotificationsCount = notifications.filter((n) => !n.is_read && n.notification_type == "system").length;
   const unreadMessagesCount = messages.filter((m) => m.unread).length;
 
+  // Coupons State & Modals
+  const [coupons, setCoupons] = useState<Coupon[]>([]);
+  const [selectedCouponForView, setSelectedCouponForView] = useState<Coupon | null>(null);
+  const [selectedCouponForEdit, setSelectedCouponForEdit] = useState<Coupon | null>(null);
+  const [isAddCouponModalOpen, setIsAddCouponModalOpen] = useState<boolean>(false);
+
+  // Coupons CRUD Operations
+  const fetchCoupons = useCallback(async () => {
+    try {
+      const token = await getAuthToken();
+      if (!token) return;
+      const data = await api.get<Coupon[]>("/coupons/", token || undefined);
+      setCoupons(data);
+    } catch (err: any) {
+      console.error("Failed to fetch coupons:", err);
+    }
+  }, [getAuthToken]);
+
+  const addCoupon = async (newCoupon: Omit<Coupon, "id"> | Record<string, any>) => {
+    const token = await getAuthToken();
+    const payload = {
+      ...newCoupon,
+      code: String(newCoupon.code).trim().toUpperCase(),
+      discount_value: Number(newCoupon.discount_value),
+      min_order_amount: Number(newCoupon.min_order_amount ?? 0),
+      usage_limit:
+        newCoupon.usage_limit !== null && newCoupon.usage_limit !== ""
+          ? Number(newCoupon.usage_limit)
+          : null,
+      used_count: Number(newCoupon.used_count ?? 0),
+      is_active: Boolean(newCoupon.is_active ?? true),
+    };
+    const created = await api.post<Coupon>("/coupons/", payload, token || undefined);
+    setCoupons((prev) => [created, ...prev]);
+  };
+
+  const updateCoupon = async (
+    id: number | string,
+    updatedFields: Partial<Coupon> | Record<string, any>
+  ) => {
+    const token = await getAuthToken();
+    const payload: Record<string, any> = {
+      ...updatedFields,
+    };
+    if (updatedFields.code !== undefined) {
+      payload.code = String(updatedFields.code).trim().toUpperCase();
+    }
+    if (updatedFields.discount_value !== undefined) {
+      payload.discount_value = Number(updatedFields.discount_value);
+    }
+    if (updatedFields.min_order_amount !== undefined) {
+      payload.min_order_amount = Number(updatedFields.min_order_amount);
+    }
+    if (updatedFields.usage_limit !== undefined) {
+      payload.usage_limit =
+        updatedFields.usage_limit !== null && updatedFields.usage_limit !== ""
+          ? Number(updatedFields.usage_limit)
+          : null;
+    }
+    if (updatedFields.used_count !== undefined) {
+      payload.used_count = Number(updatedFields.used_count);
+    }
+    if (updatedFields.is_active !== undefined) {
+      payload.is_active = Boolean(updatedFields.is_active);
+    }
+
+    const updated = await api.patch<Coupon>(`/coupons/${id}/`, payload, token || undefined);
+    setCoupons((prev) => prev.map((c) => (c.id === id ? updated : c)));
+  };
+
+  const deleteCoupon = async (id: number | string) => {
+    const token = await getAuthToken();
+    await api.delete(`/coupons/${id}/`, token || undefined);
+    setCoupons((prev) => prev.filter((c) => c.id !== id));
+  };
+
+  useEffect(() => {
+    if (!initialFetchRef.current.coupons) {
+      initialFetchRef.current.coupons = true;
+      fetchCoupons();
+    }
+  }, [fetchCoupons]);
+
   return (
     <AdminContext.Provider
       value={{
@@ -2844,6 +2942,21 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
         setSelectedBundleItemForEdit,
         isAddBundleItemModalOpen,
         setIsAddBundleItemModalOpen,
+
+
+
+        // Coupons CRUD & State
+        coupons,
+        fetchCoupons,
+        addCoupon,
+        updateCoupon,
+        deleteCoupon,
+        selectedCouponForView,
+        setSelectedCouponForView,
+        selectedCouponForEdit,
+        setSelectedCouponForEdit,
+        isAddCouponModalOpen,
+        setIsAddCouponModalOpen,
       }}
     >
       {children}

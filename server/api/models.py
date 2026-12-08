@@ -1,5 +1,8 @@
 import uuid
 from django.db import models
+from decimal import Decimal
+from django.db.models import Q, F
+from django.utils import timezone
 from django.contrib.auth.models import AbstractUser
 from django.utils.text import slugify
 
@@ -201,6 +204,55 @@ class WishlistItem(models.Model):
     def __str__(self):
         return f"{self.product} in {self.wishlist}"
 
+
+class Coupon(models.Model):
+    class DiscountType(models.TextChoices):
+        PERCENTAGE = "percentage", "Percentage"
+        FLAT = "flat", "Flat Amount"
+
+    code = models.CharField(max_length=50, unique=True, db_index=True)
+    discount_type = models.CharField(
+        max_length=15, choices=DiscountType.choices, default=DiscountType.PERCENTAGE
+    )
+    discount_value = models.DecimalField(max_digits=10, decimal_places=2)
+    min_order_amount = models.DecimalField(
+        max_digits=10, decimal_places=2, default=Decimal("0.00")
+    )
+    valid_from = models.DateTimeField(default=timezone.now)
+    expiry_date = models.DateTimeField()
+    usage_limit = models.PositiveIntegerField(
+        null=True, blank=True, help_text="Leave blank for unlimited uses"
+    )
+    used_count = models.PositiveIntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                check=Q(usage_limit__isnull=True) | Q(used_count__lte=F("usage_limit")),
+                name="coupon_usage_within_limit",
+            ),
+            models.CheckConstraint(
+                check=Q(discount_value__gt=0),
+                name="coupon_positive_discount",
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        self.code = self.code.strip().upper()
+        super().save(*args, **kwargs)
+
+    def calculate_discount(self, subtotal: Decimal) -> Decimal:
+        if self.discount_type == self.DiscountType.PERCENTAGE:
+            discount = (subtotal * self.discount_value) / Decimal("100")
+        else:
+            discount = self.discount_value
+        # Never allow discount to exceed the subtotal
+        return min(discount, subtotal).quantize(Decimal("0.01"))
+
+    def __str__(self):
+        return self.code
+
 class Order(models.Model):
     STATUS_CHOICES = [
         ('pending', 'Pending'), ('confirmed', 'Confirmed'), ('processing', 'Processing'),
@@ -229,6 +281,9 @@ class Order(models.Model):
     payment_status = models.CharField(max_length=20, choices=PAYMENT_STATUS_CHOICES, default='unpaid')
     shipping_address = models.ForeignKey(Address, on_delete=models.SET_NULL, null=True, related_name='shipping_orders')
     billing_address = models.ForeignKey(Address, on_delete=models.SET_NULL, null=True, related_name='billing_orders')
+    coupon = models.ForeignKey(
+        Coupon, null=True, blank=True, on_delete=models.SET_NULL, related_name="orders"
+    )
     subtotal = models.DecimalField(max_digits=12, decimal_places=2)
     discount_total = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     shipping_total = models.DecimalField(max_digits=12, decimal_places=2, default=0)

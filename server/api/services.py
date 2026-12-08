@@ -1,6 +1,11 @@
 # services.py
+
 from decimal import Decimal
-from .models import Bundle
+from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.db.models import F
+from django.utils import timezone
+from .models import Bundle,Coupon
 
 def get_variant_price(variant):
     """Resolves variant price using your price_override fallback logic."""
@@ -111,3 +116,31 @@ def calculate_per_variant_discounts(cart_items):
                 variant_discounts[vid] += round(share, 2)
 
     return variant_discounts
+
+
+def validate_coupon(code: str, subtotal: Decimal, lock_row: bool = False) -> tuple[Coupon, Decimal]:
+    now = timezone.now()
+    qs = Coupon.objects.all()
+    if lock_row:
+        qs = qs.select_for_update()
+
+    try:
+        coupon = qs.get(code__iexact=code.strip())
+    except Coupon.DoesNotExist:
+        raise ValidationError("Invalid promo code.")
+
+    if not coupon.is_active:
+        raise ValidationError("This promo code is no longer active.")
+    if coupon.valid_from > now:
+        raise ValidationError("This promo code is not active yet.")
+    if coupon.expiry_date < now:
+        raise ValidationError("This promo code has expired.")
+    if coupon.usage_limit is not None and coupon.used_count >= coupon.usage_limit:
+        raise ValidationError("This promo code has reached its usage limit.")
+    if subtotal < coupon.min_order_amount:
+        raise ValidationError(
+            f"Minimum order amount of {coupon.min_order_amount} is required."
+        )
+
+    discount_amount = coupon.calculate_discount(subtotal)
+    return coupon, discount_amount

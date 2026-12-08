@@ -9,7 +9,7 @@ interface ConfirmDeleteModalProps {
   onConfirm: () => void;
   title: string;
   itemName: string;
-  itemType: "Product" | "Order" | "Customer" | "Category" | "Brand" | "User" | "Testimonial" | "Address" | "Product Variant" | "Attribute Value" | "Notification" | "Warehouse" | "Inventory" | "Cart" | "Cart Item" | "Order Item" | "Payment" | "Shipping Method" | "Social" | "Shipment" | "Contact" | "Bundle" | "Bundle Item";
+  itemType: "Product" | "Order" | "Customer" | "Category" | "Brand" | "User" | "Testimonial" | "Address" | "Product Variant" | "Attribute Value" | "Notification" | "Warehouse" | "Inventory" | "Cart" | "Cart Item" | "Order Item" | "Payment" | "Shipping Method" | "Social" | "Shipment" | "Contact" | "Bundle" | "Bundle Item" | "Coupon";
 }
 
 export default function ConfirmDeleteModal({

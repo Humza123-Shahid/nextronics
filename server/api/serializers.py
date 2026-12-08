@@ -1,8 +1,9 @@
 from rest_framework import serializers
-from .models import User,Bundle,BundleItem, Address,Contact,WishlistItem,Wishlist, Category, Brand,OrderStatusHistory, Product, ProductVariant, AttributeValue, Inventory, Warehouse, Cart, CartItem, Order, OrderItem, Payment, ShippingMethod, Shipment, Notification, Testimonial, Social,PageVisit
+from django.core.exceptions import ValidationError as DjangoValidationError
+from .models import User,Bundle,BundleItem, Coupon,Address,Contact,WishlistItem,Wishlist, Category, Brand,OrderStatusHistory, Product, ProductVariant, AttributeValue, Inventory, Warehouse, Cart, CartItem, Order, OrderItem, Payment, ShippingMethod, Shipment, Notification, Testimonial, Social,PageVisit
 from django.db.models import F
 from decimal import Decimal
-from .services import get_cart_summary, calculate_per_variant_discounts
+from .services import get_cart_summary, calculate_per_variant_discounts, validate_coupon
 from django.db import transaction
 
 class UserSerializer(serializers.ModelSerializer):
@@ -23,6 +24,12 @@ class CategorySerializer(serializers.ModelSerializer):
 class BrandSerializer(serializers.ModelSerializer):
     class Meta:
         model = Brand
+        fields = '__all__'
+
+
+class CouponSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Coupon
         fields = '__all__'
 
 #product variant for cart add
@@ -396,6 +403,157 @@ class OrderDetailSerializer(serializers.ModelSerializer):
 
         
 class OrderSerializer(serializers.ModelSerializer):
+    # Accept coupon_code from the Next.js payload without requiring it on the Order model
+    coupon_code = serializers.CharField(
+        write_only=True, required=False, allow_blank=True, allow_null=True
+    )
+
+    class Meta:
+        model = Order
+        fields = '__all__'
+        read_only_fields = ['order_number', 'user', 'cart', 'coupon', 'placed_at', 'updated_at']
+
+    def _is_admin_panel(self, request):
+        """Helper to detect if request originated from the Admin Panel"""
+        return request.META.get('HTTP_X_CLIENT_TYPE') == 'admin' if request else False
+
+    def get_fields(self):
+        fields = super().get_fields()
+        fields['items'] = OrderItemSerializer(many=True, read_only=True)
+        request = self.context.get('request')
+        if request and request.method in ['GET']:
+            fields['shipping_address'] = AddressSerializer(read_only=True)
+            fields['billing_address'] = AddressSerializer(read_only=True)
+        return fields
+
+    def create(self, validated_data):
+        request = self.context.get('request')
+        is_admin = self._is_admin_panel(request)
+
+        # Pop write-only coupon_code before Order.objects.create(**validated_data)
+        raw_coupon_code = validated_data.pop('coupon_code', None)
+
+        with transaction.atomic():
+            cart = Cart.objects.select_for_update().get(pk=validated_data['cart'].pk)
+
+            items = list(
+                cart.items
+                .select_related('product_variant__product')
+                .order_by('product_variant__product_id')
+            )
+
+            if not is_admin and not items:
+                raise serializers.ValidationError({"detail": "Cart is empty."})
+
+            if not is_admin:
+                # 1. Calculate server-authoritative bundle summary & per-item discounts
+                summary = get_cart_summary(cart)
+                variant_discounts = calculate_per_variant_discounts(items)
+
+                subtotal = Decimal(str(summary['subtotal']))
+                bundle_discount = Decimal(str(summary['discount']))
+                post_bundle_subtotal = max(Decimal('0.00'), subtotal - bundle_discount)
+
+                # 2. Validate & atomically lock/increment Coupon if provided
+                coupon = None
+                coupon_discount = Decimal('0.00')
+                if raw_coupon_code and str(raw_coupon_code).strip():
+                    try:
+                        coupon, coupon_discount = validate_coupon(
+                            code=str(raw_coupon_code).strip(),
+                            subtotal=post_bundle_subtotal,
+                            lock_row=True,  # SELECT FOR UPDATE inside this atomic block
+                        )
+                    except DjangoValidationError as e:
+                        raise serializers.ValidationError({"coupon_code": e.message})
+
+                    Coupon.objects.filter(pk=coupon.pk).update(
+                        used_count=F('used_count') + 1
+                    )
+
+                shipping_total = Decimal(str(validated_data.get('shipping_total', 0)))
+                tax_total = Decimal(str(validated_data.get('tax_total', 0)))
+
+                total_discount = bundle_discount + coupon_discount
+                grand_total = max(
+                    Decimal('0.00'),
+                    subtotal - total_discount + shipping_total + tax_total
+                )
+
+                validated_data['coupon'] = coupon
+                validated_data['subtotal'] = subtotal
+                validated_data['discount_total'] = total_discount
+                validated_data['grand_total'] = grand_total
+                validated_data['applied_bundles_snapshot'] = summary['applied_bundles']
+
+            order = Order.objects.create(**validated_data)
+
+            OrderStatusHistory.objects.create(
+                order=order,
+                status=order.status,
+                notes="Order placed successfully."
+            )
+
+            if not is_admin:
+                for cart_item in items:
+                    variant = cart_item.product_variant
+                    product = variant.product
+
+                    if not variant.is_active or not product.is_active:
+                        raise serializers.ValidationError(
+                            {"detail": f"{product.name} is no longer available."}
+                        )
+
+                    unit_price = (
+                        variant.price_override
+                        if variant.price_override is not None
+                        else product.price
+                    )
+                    raw_line_subtotal = unit_price * cart_item.quantity
+                    line_discount = variant_discounts.get(variant.id, Decimal('0.00'))
+                    final_line_subtotal = max(Decimal('0.00'), raw_line_subtotal - line_discount)
+
+                    updated = Product.objects.filter(
+                        id=product.id,
+                        stock_quantity__gte=cart_item.quantity,
+                    ).update(stock_quantity=F('stock_quantity') - cart_item.quantity)
+                    if not updated:
+                        raise serializers.ValidationError(
+                            {"detail": f"Insufficient stock for {product.name}."}
+                        )
+
+                    OrderItem.objects.create(
+                        order=order,
+                        product=product,
+                        product_variant=variant,
+                        product_name_snapshot=product.name,
+                        sku_snapshot=variant.sku,
+                        unit_price=unit_price,
+                        quantity=cart_item.quantity,
+                        discount_amount=line_discount,
+                        subtotal=final_line_subtotal,
+                    )
+
+                cart.items.all().delete()
+
+        return order
+
+    def update(self, instance, validated_data):
+        validated_data.pop('coupon_code', None)
+        old_status = instance.status
+        new_status = validated_data.get('status', old_status)
+
+        order = super().update(instance, validated_data)
+
+        if old_status != new_status:
+            OrderStatusHistory.objects.create(
+                order=order,
+                status=new_status,
+                notes=f"Status changed from {old_status} to {new_status}"
+            )
+
+        return order
+
     class Meta:
         model = Order
         fields = '__all__'
@@ -547,94 +705,7 @@ class OrderSerializer(serializers.ModelSerializer):
     #             cart.items.all().delete()
 
     #     return order
-    def create(self, validated_data):
-        request = self.context.get('request')
-        is_admin = self._is_admin_panel(request)
-
-        with transaction.atomic():
-            cart = Cart.objects.select_for_update().get(pk=validated_data['cart'].pk)
-
-            items = list(
-                cart.items
-                .select_related('product_variant__product')
-                .order_by('product_variant__product_id')
-            )
-
-            if not is_admin and not items:
-                raise serializers.ValidationError({"detail": "Cart is empty."})
-
-            if not is_admin:
-                # 1. Calculate server-authoritative bundle summary & per-item discounts
-                summary = get_cart_summary(cart)
-                variant_discounts = calculate_per_variant_discounts(items)
-
-                subtotal = Decimal(str(summary['subtotal']))
-                bundle_discount = Decimal(str(summary['discount']))
-                #existing_discount = Decimal(str(validated_data.get('discount_total', 0)))
-                shipping_total = Decimal(str(validated_data.get('shipping_total', 0)))
-                tax_total = Decimal(str(validated_data.get('tax_total', 0)))
-
-                # total_discount = existing_discount + bundle_discount
-                total_discount = bundle_discount
-                grand_total = max(Decimal('0.00'), subtotal - total_discount + shipping_total + tax_total)
-
-                validated_data['subtotal'] = subtotal
-                validated_data['discount_total'] = total_discount
-                validated_data['grand_total'] = grand_total
-                validated_data['applied_bundles_snapshot'] = summary['applied_bundles']
-
-            order = Order.objects.create(**validated_data)
-
-            OrderStatusHistory.objects.create(
-                order=order,
-                status=order.status,
-                notes="Order placed successfully."
-            )
-
-            if not is_admin:
-                for cart_item in items:
-                    variant = cart_item.product_variant
-                    product = variant.product
-
-                    if not variant.is_active or not product.is_active:
-                        raise serializers.ValidationError(
-                            {"detail": f"{product.name} is no longer available."}
-                        )
-
-                    unit_price = (
-                        variant.price_override
-                        if variant.price_override is not None
-                        else product.price
-                    )
-                    raw_line_subtotal = unit_price * cart_item.quantity
-                    line_discount = variant_discounts.get(variant.id, Decimal('0.00'))
-                    final_line_subtotal = max(Decimal('0.00'), raw_line_subtotal - line_discount)
-
-                    updated = Product.objects.filter(
-                        id=product.id,
-                        stock_quantity__gte=cart_item.quantity,
-                    ).update(stock_quantity=F('stock_quantity') - cart_item.quantity)
-                    if not updated:
-                        raise serializers.ValidationError(
-                            {"detail": f"Insufficient stock for {product.name}."}
-                        )
-
-                    OrderItem.objects.create(
-                        order=order,
-                        product=product,
-                        product_variant=variant,
-                        product_name_snapshot=product.name,
-                        sku_snapshot=variant.sku,
-                        unit_price=unit_price,
-                        quantity=cart_item.quantity,
-                        discount_amount=line_discount,
-                        subtotal=final_line_subtotal,
-                    )
-
-                cart.items.all().delete()
-
-        return order
-
+    
     def update(self, instance, validated_data):
         old_status = instance.status
         new_status = validated_data.get('status', old_status)

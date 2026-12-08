@@ -99,6 +99,12 @@ export default function CartPage() {
     });
     const [paymentMethod, setPaymentMethod] = useState<string>('');
     const [notes, setNotes] = useState<string>('');
+    // --- Promo / Coupon Code States ---
+    const [couponInput, setCouponInput] = useState<string>('');
+    const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null);
+    const [couponDiscount, setCouponDiscount] = useState<number>(0);
+    const [couponError, setCouponError] = useState<string | null>(null);
+    const [applyingCoupon, setApplyingCoupon] = useState<boolean>(false);
 
     const triggerCartUpdate = () => {
         window.dispatchEvent(new Event("cartUpdated"));
@@ -420,6 +426,7 @@ export default function CartPage() {
                 shipping_address: addressIdShipping,
                 billing_address: addressIdBilling,
                 notes,
+                coupon_code: appliedCoupon, // <-- Sends validated code to Django
                 subtotal: Number(subtotal),
                 discount_total: Number(discountTotal),
                 shipping_total: Number(shipping),
@@ -532,8 +539,12 @@ export default function CartPage() {
                                     </tr>
                                     ${discountTotal > 0 ? `
                                     <tr>
-                                        <td style="padding: 6px 0; color: #15803d; font-weight: 600;">Bundle Discount</td>
-                                        <td style="padding: 6px 0; text-align: right; font-weight: 600; color: #15803d;">-$${discountTotal.toFixed(2)}</td>
+                                        <td style="padding: 6px 0; color: #15803d; font-weight: 600;">
+                                            Discount ${appliedCoupon ? `(${appliedCoupon})` : ''}
+                                        </td>
+                                        <td style="padding: 6px 0; text-align: right; font-weight: 600; color: #15803d;">
+                                            -$${discountTotal.toFixed(2)}
+                                        </td>
                                     </tr>
                                     ` : ''}
                                     <tr>
@@ -677,6 +688,74 @@ export default function CartPage() {
     // // const shipping = subtotal > 100 || subtotal === 0 ? 0 : 15.0;
     // const shipping = subtotal > 0 ? 100 : 0;
     // const total = subtotal + shipping;
+    // --- Coupon Handlers ---
+    const validateCouponCode = async (codeToValidate: string, currentAmount: number) => {
+        if (!codeToValidate.trim()) return;
+
+        setApplyingCoupon(true);
+        setCouponError(null);
+
+        try {
+            const token = await getAuthCookie();
+            const guestSessionKey = localStorage.getItem('guest_session_key');
+            const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+
+            if (token && token !== 'null' && token !== 'undefined' && token.trim() !== '') {
+                headers['Authorization'] = `Bearer ${token}`;
+            } else if (guestSessionKey && guestSessionKey !== 'null' && guestSessionKey !== 'undefined') {
+                headers['X-Guest-Session-Key'] = guestSessionKey;
+            }
+
+            const res = await fetch('http://127.0.0.1:8080/api/coupons/preview/', {
+                method: 'POST',
+                headers: headers,
+                body: JSON.stringify({
+                    code: codeToValidate.trim(),
+                    subtotal: currentAmount, // Post-bundle subtotal
+                }),
+            });
+
+            const data = await res.json();
+
+            if (!res.ok) {
+                setAppliedCoupon(null);
+                setCouponDiscount(0);
+                setCouponError(data.error || 'Invalid promo code.');
+            } else {
+                setAppliedCoupon(data.code);
+                setCouponDiscount(Number(data.discount_amount || 0));
+            }
+        } catch {
+            setCouponError('Network error while checking promo code.');
+        } finally {
+            setApplyingCoupon(false);
+        }
+    };
+
+    const handleApplyCoupon = (e: React.FormEvent) => {
+        e.preventDefault();
+        validateCouponCode(couponInput, postBundleSubtotal);
+    };
+
+    const handleRemoveCoupon = () => {
+        setAppliedCoupon(null);
+        setCouponDiscount(0);
+        setCouponInput('');
+        setCouponError(null);
+    };
+
+    // const items = cart?.items || [];
+    // const subtotal = items.reduce((sum, item) => {
+    //     const variant = item.product_variant_detail;
+    //     const effectivePrice = variant.price_override ?? variant.product_detail.price;
+    //     return sum + Number(effectivePrice) * item.quantity;
+    // }, 0);
+
+    // const discountTotal = Number(cart?.pricing?.discount || 0);
+    // const appliedBundles = cart?.pricing?.applied_bundles || [];
+    // const shipping = subtotal > 0 ? 100 : 0;
+    // const total = Math.max(0, subtotal - discountTotal) + shipping;
+
     const items = cart?.items || [];
     const subtotal = items.reduce((sum, item) => {
         const variant = item.product_variant_detail;
@@ -684,10 +763,27 @@ export default function CartPage() {
         return sum + Number(effectivePrice) * item.quantity;
     }, 0);
 
-    const discountTotal = Number(cart?.pricing?.discount || 0);
+    const bundleDiscount = Number(cart?.pricing?.discount || 0);
     const appliedBundles = cart?.pricing?.applied_bundles || [];
+
+    // Subtotal remaining after bundle discounts
+    const postBundleSubtotal = Math.max(0, subtotal - bundleDiscount);
+
+    // Combine bundle discount + coupon discount for Order.discount_total
+    const discountTotal = bundleDiscount + couponDiscount;
+
     const shipping = subtotal > 0 ? 100 : 0;
     const total = Math.max(0, subtotal - discountTotal) + shipping;
+
+    // Re-validate applied coupon whenever cart items/quantities change
+    useEffect(() => {
+        if (appliedCoupon && postBundleSubtotal > 0) {
+            validateCouponCode(appliedCoupon, postBundleSubtotal);
+        } else if (postBundleSubtotal === 0) {
+            handleRemoveCoupon();
+        }
+    }, [postBundleSubtotal]);
+
 
     // --- Loading State ---
     if (loading && !cart) {
@@ -877,30 +973,59 @@ export default function CartPage() {
                             )}
                         </div> */}
                         {/* Order Summary Sidebar */}
+                        {/* Order Summary Sidebar */}
                         <div className="lg:col-span-4 bg-white rounded-2xl shadow-sm border border-gray-100 p-6 space-y-6">
                             <div>
                                 <h2 className="text-lg font-bold text-gray-900 mb-4">Order Summary</h2>
 
-                                {/* <div className="space-y-3 text-sm border-b border-gray-100 pb-4">
-                                    <div className="flex justify-between text-gray-600">
-                                        <span>Subtotal</span>
-                                        <span className="font-medium text-gray-900">${subtotal.toFixed(2)}</span>
-                                    </div>
-                                    <div className="flex justify-between text-gray-600">
-                                        <span>Estimated Shipping</span>
-                                        <span className="font-medium text-gray-900">
-                                            {`$${shipping.toFixed(2)}`}
-                                        </span>
-                                    </div>
-                                </div> */}
+                                {/* Promo Code Input Box */}
+                                <div className="mb-4">
+                                    <form onSubmit={handleApplyCoupon} className="flex gap-2">
+                                        <input
+                                            type="text"
+                                            value={couponInput}
+                                            onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                                            placeholder="Promo code"
+                                            disabled={applyingCoupon || !!appliedCoupon}
+                                            className="flex-1 px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-black text-black placeholder-gray-400 uppercase disabled:bg-gray-50"
+                                        />
+                                        {appliedCoupon ? (
+                                            <button
+                                                type="button"
+                                                onClick={handleRemoveCoupon}
+                                                className="px-4 py-2 text-sm font-medium bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition"
+                                            >
+                                                Remove
+                                            </button>
+                                        ) : (
+                                            <button
+                                                type="submit"
+                                                disabled={applyingCoupon || !couponInput.trim()}
+                                                className="px-4 py-2 text-sm font-medium bg-black text-white rounded-lg hover:bg-gray-800 transition disabled:opacity-50"
+                                            >
+                                                {applyingCoupon ? '...' : 'Apply'}
+                                            </button>
+                                        )}
+                                    </form>
+
+                                    {couponError && (
+                                        <p className="text-xs text-red-600 mt-1.5">{couponError}</p>
+                                    )}
+                                    {appliedCoupon && (
+                                        <p className="text-xs text-green-700 font-medium mt-1.5">
+                                            Promo code <strong>{appliedCoupon}</strong> applied!
+                                        </p>
+                                    )}
+                                </div>
+
                                 <div className="space-y-3 text-sm border-b border-gray-100 pb-4">
                                     <div className="flex justify-between text-gray-600">
                                         <span>Subtotal</span>
                                         <span className="font-medium text-gray-900">${subtotal.toFixed(2)}</span>
                                     </div>
 
-                                    {/* Whole-bundle discount box (only renders when all items of a bundle are in the cart) */}
-                                    {discountTotal > 0 && (
+                                    {/* Whole-bundle discount box */}
+                                    {bundleDiscount > 0 && (
                                         <div className="bg-green-50 border border-green-200 rounded-xl p-3 space-y-1.5">
                                             {appliedBundles.map((bundle) => (
                                                 <div
@@ -917,6 +1042,14 @@ export default function CartPage() {
                                         </div>
                                     )}
 
+                                    {/* Applied Promo Code Discount Line */}
+                                    {couponDiscount > 0 && appliedCoupon && (
+                                        <div className="flex justify-between text-green-700 font-medium">
+                                            <span>Promo ({appliedCoupon})</span>
+                                            <span>-${couponDiscount.toFixed(2)}</span>
+                                        </div>
+                                    )}
+
                                     <div className="flex justify-between text-gray-600">
                                         <span>Estimated Shipping</span>
                                         <span className="font-medium text-gray-900">
@@ -924,10 +1057,12 @@ export default function CartPage() {
                                         </span>
                                     </div>
                                 </div>
+
                                 <div className="flex justify-between items-center text-base font-bold text-gray-900 my-4">
                                     <span>Total</span>
                                     <span>${total.toFixed(2)}</span>
                                 </div>
+
 
                                 {!isCheckingOut ? (
                                     <button

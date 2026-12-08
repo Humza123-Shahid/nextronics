@@ -6,7 +6,7 @@ from .views import (
     ProductVariantViewSet,BundleViewSet,BundleItemViewSet, AttributeValueViewSet, InventoryViewSet, WarehouseViewSet,
     CartViewSet, CartItemViewSet, OrderViewSet, OrderItemViewSet, PaymentViewSet,
     ShippingMethodViewSet, ShipmentViewSet, NotificationViewSet,ContactViewSet, TestimonialViewSet,OrderDetailViewSet,
-    SocialViewSet, PageVisitViewSet,ProductBundleView, login_view, signup_view,admin_check,SpecialHighlightsView,AddToCartView,CompareAPIView,recently_viewed_products
+    SocialViewSet, PageVisitViewSet,ProductBundleView,CouponViewSet, login_view, signup_view,admin_check,preview_coupon,SpecialHighlightsView,AddToCartView,CompareAPIView,recently_viewed_products
 )
 
 router = DefaultRouter()
@@ -25,6 +25,7 @@ router.register(r'carts', CartViewSet)
 router.register(r'cart-items', CartItemViewSet)
 router.register(r'orders', OrderViewSet, basename='order')
 router.register(r'order-items', OrderItemViewSet)
+router.register(r'coupons', CouponViewSet)
 router.register(r'order-details', OrderDetailViewSet, basename='order-detail')
 router.register(r'payments', PaymentViewSet)
 router.register(r'shipping-methods', ShippingMethodViewSet)
@@ -47,6 +48,7 @@ urlpatterns = [
     path('cart/add/', AddToCartView.as_view(), name='add-to-cart'),
     path('compare/', CompareAPIView.as_view(), name='compare-api'),
     path('admin/check/', admin_check),
+    path('coupons/preview/', preview_coupon),
     path('products/special-highlights/', SpecialHighlightsView.as_view()),
     path('products/recently-viewed/', recently_viewed_products, name='recently-viewed'),
     path('products/<int:product_id>/bundles/', ProductBundleView.as_view(), name='product-bundles'),

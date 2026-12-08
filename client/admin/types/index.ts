@@ -416,3 +416,16 @@ export interface BundleItem {
   product_variant_sku?: string;
   product_variant_label?: string;
 }
+
+export interface Coupon {
+  id: number;
+  code: string;
+  discount_type: "percentage" | "flat";
+  discount_value: string | number;
+  min_order_amount: string | number;
+  valid_from: string;
+  expiry_date: string;
+  usage_limit: number | null;
+  used_count: number;
+  is_active: boolean;
+}

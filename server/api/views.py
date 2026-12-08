@@ -2,6 +2,7 @@ import re
 from django.db.models import Q, F
 from django.db.models import Prefetch
 from rest_framework.generics import ListAPIView
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated
@@ -14,8 +15,8 @@ from rest_framework import viewsets, status, permissions, filters, mixins
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
-from .models import User, Bundle,BundleItem, Address, Category,WishlistItem,Wishlist, Brand, Product, ProductVariant, AttributeValue, Inventory, Warehouse, Cart, CartItem, Order, OrderItem, Payment, ShippingMethod, Shipment, Notification, Testimonial, Social,PageVisit
-from .serializers import UserSerializer,ContactCreateSerializer,WishlistItemSerializer,WishlistSerializer,OrderDetailSerializer, AddressSerializer, CategorySerializer, BrandSerializer, ProductSerializer, ProductVariantSerializer, AttributeValueSerializer, InventorySerializer, WarehouseSerializer, CartSerializer, CartItemSerializer, OrderSerializer, OrderItemSerializer, PaymentSerializer, ShippingMethodSerializer, ShipmentSerializer, NotificationSerializer, TestimonialSerializer, SocialSerializer,PageVisitSerializer,BundleItemSerializer,BundleSerializer
+from .models import User, Bundle,BundleItem,Coupon, Address, Category,WishlistItem,Wishlist, Brand, Product, ProductVariant, AttributeValue, Inventory, Warehouse, Cart, CartItem, Order, OrderItem, Payment, ShippingMethod, Shipment, Notification, Testimonial, Social,PageVisit
+from .serializers import UserSerializer,CouponSerializer,ContactCreateSerializer,WishlistItemSerializer,WishlistSerializer,OrderDetailSerializer, AddressSerializer, CategorySerializer, BrandSerializer, ProductSerializer, ProductVariantSerializer, AttributeValueSerializer, InventorySerializer, WarehouseSerializer, CartSerializer, CartItemSerializer, OrderSerializer, OrderItemSerializer, PaymentSerializer, ShippingMethodSerializer, ShipmentSerializer, NotificationSerializer, TestimonialSerializer, SocialSerializer,PageVisitSerializer,BundleItemSerializer,BundleSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework.authentication import SessionAuthentication
@@ -30,7 +31,7 @@ from .models import Contact
 from .models import Product
 # from products.models import Product  # <-- change to your app's path
 from django.db.models import Case, When
-
+from .services import validate_coupon
 from .serializers import ProductCardSerializer
 
 
@@ -181,6 +182,13 @@ class BundleViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated, IsAdminUserCustom]
     pagination_class = None
 
+
+class CouponViewSet(viewsets.ModelViewSet):
+    queryset = Coupon.objects.all()
+    serializer_class = CouponSerializer
+    authentication_classes = [JWTAuthentication]
+    permission_classes = [IsAuthenticated, IsAdminUserCustom]
+    pagination_class = None
 
 class BundleItemViewSet(viewsets.ModelViewSet):
     queryset = BundleItem.objects.all()
@@ -1304,3 +1312,26 @@ def recently_viewed_products(request):
 
     serializer = ProductCardSerializer(products, many=True, context={'request': request})
     return Response(serializer.data)
+
+
+@api_view(["POST"])
+def preview_coupon(request):
+    """Read-only endpoint for real-time cart preview."""
+    code = request.data.get("code", "")
+    try:
+        subtotal = Decimal(str(request.data.get("subtotal", "0")))
+    except Exception:
+        return Response({"error": "Invalid subtotal."}, status=status.HTTP_400_BAD_REQUEST)
+
+    try:
+        coupon, discount = validate_coupon(code=code, subtotal=subtotal, lock_row=False)
+    except ValidationError as e:
+        return Response({"error": e.message}, status=status.HTTP_400_BAD_REQUEST)
+
+    return Response({
+        "code": coupon.code,
+        "discount_type": coupon.discount_type,
+        "discount_amount": str(discount),
+        "new_total": str(subtotal - discount),
+    })
+

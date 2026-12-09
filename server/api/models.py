@@ -101,6 +101,24 @@ class Product(models.Model):
     class Meta:
         indexes = [models.Index(fields=['slug']), models.Index(fields=['sku'])]
 
+
+class BackInStockSubscription(models.Model):
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="subscriptions")
+    email = models.EmailField()
+    notified = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        # Prevent duplicate active subscriptions for the same product
+        constraints = [
+            models.UniqueConstraint(
+                fields=["product", "email"],
+                condition=models.Q(notified=False),
+                name="unique_active_stock_subscription",
+            )
+        ]
+
+
 class AttributeValue(models.Model):
     """e.g. Red, XL, Cotton"""
     attributeName = models.CharField(max_length=100)

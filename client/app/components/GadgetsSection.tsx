@@ -368,7 +368,9 @@ function ProductCard({ product, index, reduceMotion, onCartUpdated }: { product:
     // 1. Determine the active/default variant and check its stock quantity
     const defaultVariant = product.variants?.find(v => v.is_active) || product.variants?.[0];
     const stockQuantity = ((product as any).stock_quantity ?? 0);
+    const lowStockThreshold = ((product as any).low_stock_threshold ?? 5);
     const isInStock = stockQuantity > 0;
+    const isLowStock = isInStock && stockQuantity <= lowStockThreshold;
     return (
         <motion.article
             custom={index}
@@ -451,29 +453,39 @@ function ProductCard({ product, index, reduceMotion, onCartUpdated }: { product:
                     type="button"
                     className={styles.addToCart}
                     //onClick={handleAddToCart}
+                    // onClick={(e) => {
+                    //     // if (isAdded) {
+                    //     //     return
+                    //     // }
+                    //     e.preventDefault();  // Prevents the <a> link from navigating
+                    //     e.stopPropagation(); // Prevents bubbling up to the parent card link
+                    //     // 2. Stock validation check before proceeding
+                    //     if (!isInStock) {
+                    //         alert("Sorry, this item is currently out of stock.");
+                    //         return;
+                    //     }
+
+                    //     // Grab the first active variant's ID, or fallback to product ID if no variants exist
+                    //     //const defaultVariant = product.variants?.find(v => v.is_active) || product.variants?.[0];
+                    //     const productVariantId = defaultVariant ? defaultVariant.id : product.id;
+
+                    //     handleAddToCart(Number(productVariantId), 1);
+                    //     //setIsAdded(true);
+                    // }}
                     onClick={(e) => {
-                        // if (isAdded) {
-                        //     return
-                        // }
-                        e.preventDefault();  // Prevents the <a> link from navigating
-                        e.stopPropagation(); // Prevents bubbling up to the parent card link
-                        // 2. Stock validation check before proceeding
+                        e.preventDefault();
+                        e.stopPropagation();
                         if (!isInStock) {
-                            alert("Sorry, this item is currently out of stock.");
+                            handleClick(); // Redirects to /products/${product.id} for email signup
                             return;
                         }
-
-                        // Grab the first active variant's ID, or fallback to product ID if no variants exist
-                        //const defaultVariant = product.variants?.find(v => v.is_active) || product.variants?.[0];
                         const productVariantId = defaultVariant ? defaultVariant.id : product.id;
-
                         handleAddToCart(Number(productVariantId), 1);
-                        //setIsAdded(true);
                     }}
                 //disabled={isAdded}
                 >
                     <AnimatePresence mode="wait" initial={false}>
-                        {!isInStock ? (
+                        {/* {!isInStock ? (
                             <motion.span
                                 key="out-of-stock"
                                 className={styles.addToCartInner}
@@ -483,6 +495,17 @@ function ProductCard({ product, index, reduceMotion, onCartUpdated }: { product:
                                 transition={{ duration: 0.18 }}
                             >
                                 Out of Stock
+                            </motion.span> */}
+                        {!isInStock ? (
+                            <motion.span
+                                key="notify-me"
+                                className={styles.addToCartInner}
+                                initial={{ opacity: 0, y: 6 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                exit={{ opacity: 0, y: -6 }}
+                                transition={{ duration: 0.18 }}
+                            >
+                                Notify Me
                             </motion.span>
                         ) : isAdded ? (
                             <motion.span
@@ -532,6 +555,11 @@ function ProductCard({ product, index, reduceMotion, onCartUpdated }: { product:
                     )}
                     <span className={styles.price}>${product.price.toFixed(2)}</span>
                 </div>
+                {isLowStock && (
+                    <span className="mt-1 inline-block text-[11px] font-bold text-amber-600">
+                        Only {stockQuantity} left!
+                    </span>
+                )}
                 {/* {product.rating && ( */}
                 {product.rating! > 0 ? (
                     <motion.div

@@ -6,7 +6,7 @@ from .views import (
     ProductVariantViewSet,BundleViewSet,BundleItemViewSet, AttributeValueViewSet, InventoryViewSet, WarehouseViewSet,
     CartViewSet, CartItemViewSet, OrderViewSet, OrderItemViewSet, PaymentViewSet,
     ShippingMethodViewSet, ShipmentViewSet, NotificationViewSet,ContactViewSet, TestimonialViewSet,OrderDetailViewSet,
-    SocialViewSet, PageVisitViewSet,ProductBundleView,CouponViewSet, login_view, signup_view,admin_check,preview_coupon,SpecialHighlightsView,AddToCartView,CompareAPIView,recently_viewed_products
+    SocialViewSet, PageVisitViewSet,ProductBundleView,CouponViewSet, login_view, signup_view,admin_check,preview_coupon,subscribe_back_in_stock,SpecialHighlightsView,AddToCartView,CompareAPIView,recently_viewed_products
 )
 
 router = DefaultRouter()
@@ -52,5 +52,6 @@ urlpatterns = [
     path('products/special-highlights/', SpecialHighlightsView.as_view()),
     path('products/recently-viewed/', recently_viewed_products, name='recently-viewed'),
     path('products/<int:product_id>/bundles/', ProductBundleView.as_view(), name='product-bundles'),
+    path('products/<int:product_id>/notify/', subscribe_back_in_stock, name='product-notify'),
     path('', include(router.urls)),
 ]

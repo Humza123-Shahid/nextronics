@@ -454,8 +454,12 @@ export default function ShopSection({ onCartUpdated }: ShopSectionProps) {
                         <ul className="grid grid-cols-1 min-[480px]:grid-cols-2 xl:grid-cols-3 gap-5">
                             {visible.map((p) => {
                                 const defaultVariant = p.variants?.find(v => v.is_active) || p.variants?.[0];
+                                //const stockQuantity = ((p as any).stock_quantity ?? 0);
+                                //const isInStock = stockQuantity > 0;
                                 const stockQuantity = ((p as any).stock_quantity ?? 0);
+                                const lowStockThreshold = ((p as any).low_stock_threshold ?? 5);
                                 const isInStock = stockQuantity > 0;
+                                const isLowStock = isInStock && stockQuantity <= lowStockThreshold;
                                 // const Icon = p.icon;
                                 const wished = wishlist.includes(p.id);
                                 const isActive = ready && has(p.id);
@@ -550,6 +554,11 @@ export default function ShopSection({ onCartUpdated }: ShopSectionProps) {
                                                 ))}
                                             </div>
                                             <div className="mt-auto pt-2 flex flex-wrap items-center justify-between gap-2">
+                                                {isLowStock && (
+                                                    <span className="inline-flex w-fit items-center gap-1 rounded-md bg-amber-100 dark:bg-amber-950/60 px-2 py-0.5 text-[11px] font-bold text-amber-800 dark:text-amber-300">
+                                                        🔥 Only {stockQuantity} left!
+                                                    </span>
+                                                )}
                                                 {/* <div className="flex items-baseline gap-2"> */}
                                                 <div className="flex flex-col">
                                                     <span className="font-black text-blue-600 dark:text-cyan-400">${p.price}</span>
@@ -560,7 +569,7 @@ export default function ShopSection({ onCartUpdated }: ShopSectionProps) {
                                                         <span className="text-xs text-slate-400 line-through">${p.compare_at_price}</span>
                                                         : null}
                                                 </div>
-                                                <button
+                                                {/* <button
                                                     type="button"
                                                     onClick={(e) => {
                                                         e.preventDefault();  // Prevents the <a> link from navigating
@@ -578,7 +587,33 @@ export default function ShopSection({ onCartUpdated }: ShopSectionProps) {
                                                     className="flex items-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3 py-2"
                                                 >
                                                     <ShoppingCart className="w-3.5 h-3.5" /> Add to cart
-                                                </button>
+                                                </button> */}
+                                                {isInStock ? (
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                            e.preventDefault();
+                                                            e.stopPropagation();
+                                                            const productVariantId = defaultVariant ? defaultVariant.id : p.id;
+                                                            handleAddToCart(productVariantId, 1);
+                                                        }}
+                                                        className="flex items-center gap-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3 py-2"
+                                                    >
+                                                        <ShoppingCart className="w-3.5 h-3.5" /> Add to cart
+                                                    </button>
+                                                ) : (
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                            e.preventDefault();
+                                                            e.stopPropagation();
+                                                            router.push(`/products/${String(p.id)}`);
+                                                        }}
+                                                        className="flex items-center gap-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold px-3 py-2"
+                                                    >
+                                                        Notify Me
+                                                    </button>
+                                                )}
                                             </div>
                                         </div>
                                         {/* </li> */}

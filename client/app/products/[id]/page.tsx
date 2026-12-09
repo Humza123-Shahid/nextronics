@@ -11,7 +11,7 @@ import { Metadata } from 'next';
 import CommonHeader from "../../components/CommonHeader";
 import TrackProductView from '../../components/TrackProductView';
 import RecentlyViewedCarousel from '../../components/RecentlyViewedCarousel';
-import { Star, ShoppingBag, CheckCircle, XCircle, Truck, ShieldCheck, ArrowRight, Minus, Plus } from 'lucide-react';
+import { Star, ShoppingBag, CheckCircle, XCircle, Truck, ShieldCheck, ArrowRight, Bell, Flame, Minus, Plus } from 'lucide-react';
 // import { Product } from "@/admin/types";
 import { type ProductVariant, type Product, type Category, type Brand } from "../../components/data";
 import { type Cart } from "../../types/cart"; // Adjust import path to match your Cart type
@@ -119,6 +119,10 @@ export default function ProductDetailPage() {
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [cart, setCart] = useState<Cart | null>(null)
 
+
+  const [notifyEmail, setNotifyEmail] = useState<string>("");
+  const [notifyStatus, setNotifyStatus] = useState<"idle" | "loading" | "subscribed" | "error">("idle");
+  const [notifyError, setNotifyError] = useState<string>("");
   // const { productNew, bundle } = await getProductAndBundle(productId!.toString());
 
   // const selectedVariant = productNew.variants[0];
@@ -302,6 +306,42 @@ export default function ProductDetailPage() {
       alert(error.message || 'Something went wrong');
     }
   }
+  // Add this handler alongside handleAddToCart
+  const handleNotifySubscribe = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!notifyEmail.trim() || !product) return;
+
+    setNotifyStatus("loading");
+    setNotifyError("");
+
+    try {
+      // Matches your existing API URL structure (using product.id or product.slug depending on your Django URLconf)
+      const res = await fetch(`http://127.0.0.1:8080/api/products/${product.id}/notify/`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: notifyEmail }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to subscribe for alerts.");
+      }
+
+      setNotifyStatus("subscribed");
+      setNotifyEmail("");
+    } catch (err: any) {
+      setNotifyStatus("error");
+      setNotifyError(err.message || "Something went wrong. Please try again.");
+    }
+  };
+
+  // Update your stock flags (around line 213 in your file)
+  const stockQty = product.stock_quantity ?? 0;
+  const lowStockThreshold = (product as any).low_stock_threshold ?? 5;
+  //const isInStock = stockQty > 0;
+  const isLowStock = stockQty > 0 && stockQty <= lowStockThreshold;
+
   return (
     <>
 
@@ -406,72 +446,127 @@ export default function ProductDetailPage() {
               </p>
             )}
 
-            {/* Stock Status */}
-            <div className="flex items-center gap-2 text-sm font-medium">
+            {/* Stock Status & Dynamic Low Stock Urgency Badge */}
+            <div className="flex flex-wrap items-center gap-3 text-sm font-medium">
               {isInStock ? (
                 <>
-                  <CheckCircle className="w-5 h-5 text-emerald-500" />
-                  <span className="text-emerald-700">In Stock ({product.stock_quantity} available)</span>
+                  <div className="flex items-center gap-1.5">
+                    <CheckCircle className="w-5 h-5 text-emerald-500" />
+                    <span className="text-emerald-700">In Stock</span>
+                  </div>
+
+                  {isLowStock ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800 border border-amber-200 animate-pulse">
+                      <Flame className="w-3.5 h-3.5 fill-amber-500 text-amber-600" />
+                      Only {stockQty} left in stock!
+                    </span>
+                  ) : (
+                    <span className="text-gray-500">({stockQty} available)</span>
+                  )}
                 </>
               ) : (
-                <>
+                <div className="flex items-center gap-1.5">
                   <XCircle className="w-5 h-5 text-red-500" />
-                  <span className="text-red-600">Out of Stock</span>
-                </>
+                  <span className="text-red-600 font-semibold">Out of Stock</span>
+                </div>
               )}
             </div>
-            {isInStock && (
-              <div className="flex flex-col gap-2 pt-2">
-                <span className="text-sm font-semibold text-gray-700">Quantity</span>
-                <div className="flex items-center w-32 border border-gray-300 rounded-xl overflow-hidden bg-white h-12 shadow-sm">
+
+            {/* Conditional Rendering: In-Stock Controls vs. Back-in-Stock Subscription */}
+            {isInStock ? (
+              <>
+                {/* Quantity Selector */}
+                <div className="flex flex-col gap-2 pt-2">
+                  <span className="text-sm font-semibold text-gray-700">Quantity</span>
+                  <div className="flex items-center w-32 border border-gray-300 rounded-xl overflow-hidden bg-white h-12 shadow-sm">
+                    <button
+                      type="button"
+                      onClick={handleDecrement}
+                      disabled={quantity <= 1}
+                      className="w-10 h-full flex items-center justify-center text-gray-500 hover:bg-gray-50 transition disabled:opacity-40"
+                    >
+                      <Minus className="w-4 h-4" />
+                    </button>
+                    <span className="flex-1 text-center font-medium text-gray-900 select-none">
+                      {quantity}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleIncrement}
+                      disabled={quantity >= stockQty}
+                      className="w-10 h-full flex items-center justify-center text-gray-500 hover:bg-gray-50 transition disabled:opacity-40"
+                    >
+                      <Plus className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* CTA Buttons */}
+                <div className="flex flex-col sm:flex-row gap-3 pt-2">
                   <button
-                    type="button"
-                    onClick={handleDecrement}
-                    disabled={quantity <= 1}
-                    className="w-10 h-full flex items-center justify-center text-gray-500 hover:bg-gray-50 transition disabled:opacity-40"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+
+                      const defaultVariant = product.variants?.find(v => v.is_active) || product.variants?.[0];
+                      const productVariantId = defaultVariant ? defaultVariant.id : product.id;
+
+                      handleAddToCart(productVariantId, quantity);
+                    }}
+                    className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-6 rounded-xl transition flex items-center justify-center gap-2 shadow-sm"
                   >
-                    <Minus className="w-4 h-4" />
+                    <ShoppingBag className="w-5 h-5" />
+                    Add to Cart
                   </button>
-                  <span className="flex-1 text-center font-medium text-gray-900 select-none">
-                    {quantity}
-                  </span>
                   <button
-                    type="button"
-                    onClick={handleIncrement}
-                    disabled={quantity >= (product.stock_quantity || 0)}
-                    className="w-10 h-full flex items-center justify-center text-gray-500 hover:bg-gray-50 transition disabled:opacity-40"
+                    className="flex-1 bg-gray-900 hover:bg-black text-white font-semibold py-3 px-6 rounded-xl transition flex items-center justify-center gap-2"
                   >
-                    <Plus className="w-4 h-4" />
+                    Buy Now
                   </button>
                 </div>
+              </>
+            ) : (
+              /* Back in Stock Notification Form (Replaces Add to Cart when stock === 0) */
+              <div className="rounded-2xl border border-gray-200 bg-gray-50 p-5 space-y-3">
+                <div className="flex items-center gap-2 text-gray-900 font-semibold text-sm">
+                  <Bell className="w-4 h-4 text-blue-600" />
+                  <span>Notify Me When Available</span>
+                </div>
+                <p className="text-xs text-gray-600">
+                  Enter your email address below and we&apos;ll send you an instant alert as soon as this item is restocked.
+                </p>
+
+                {notifyStatus === "subscribed" ? (
+                  <div className="flex items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-sm font-medium text-emerald-700">
+                    <CheckCircle className="w-4 h-4 shrink-0 text-emerald-600" />
+                    <span>You&apos;re on the list! We&apos;ll notify you when it&apos;s back.</span>
+                  </div>
+                ) : (
+                  <form onSubmit={handleNotifySubscribe} className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="email"
+                      required
+                      value={notifyEmail}
+                      onChange={(e) => setNotifyEmail(e.target.value)}
+                      placeholder="you@example.com"
+                      className="flex-1 rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-sm text-gray-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                    />
+                    <button
+                      type="submit"
+                      disabled={notifyStatus === "loading"}
+                      className="rounded-xl bg-gray-900 hover:bg-black disabled:bg-gray-400 px-5 py-2.5 text-sm font-semibold text-white transition shrink-0"
+                    >
+                      {notifyStatus === "loading" ? "Subscribing..." : "Notify Me"}
+                    </button>
+                  </form>
+                )}
+
+                {notifyStatus === "error" && (
+                  <p className="text-xs font-medium text-red-600">{notifyError}</p>
+                )}
               </div>
             )}
-            {/* CTA Buttons */}
-            <div className="flex flex-col sm:flex-row gap-3 pt-2">
-              <button
-                disabled={!isInStock}
-                onClick={(e) => {
-                  e.preventDefault();  // Prevents the <a> link from navigating
-                  e.stopPropagation(); // Prevents bubbling up to the parent card link
 
-                  // Grab the first active variant's ID, or fallback to product ID if no variants exist
-                  const defaultVariant = product.variants?.find(v => v.is_active) || product.variants?.[0];
-                  const productVariantId = defaultVariant ? defaultVariant.id : product.id;
-
-                  handleAddToCart(productVariantId, quantity);
-                }}
-                className="flex-1 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 text-white font-semibold py-3 px-6 rounded-xl transition flex items-center justify-center gap-2 shadow-sm"
-              >
-                <ShoppingBag className="w-5 h-5" />
-                Add to Cart
-              </button>
-              <button
-                disabled={!isInStock}
-                className="flex-1 bg-gray-900 hover:bg-black disabled:bg-gray-200 text-white font-semibold py-3 px-6 rounded-xl transition flex items-center justify-center gap-2"
-              >
-                Buy Now
-              </button>
-            </div>
 
             {/* Value Badges */}
             <div className="grid grid-cols-2 gap-4 pt-4 border-t border-gray-100 text-xs text-gray-600">

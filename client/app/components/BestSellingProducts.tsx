@@ -259,7 +259,9 @@ function ProductCard({
   const defaultVariant = product.variants?.find(v => v.is_active) || product.variants?.[0];
   console.log(product);
   const stockQuantity = ((product as any).stock_quantity ?? 0);
+  const lowStockThreshold = ((product as any).low_stock_threshold ?? 5);
   const isInStock = stockQuantity > 0;
+  const isLowStock = isInStock && stockQuantity <= lowStockThreshold;
   return (
     <motion.article
       className={styles.card}
@@ -282,13 +284,29 @@ function ProductCard({
         )}
 
         <div className={styles.actions}>
-          <button type="button" className={styles.addBar} onClick={() => onAddToCart(product)}>
+          {/* <button type="button" className={styles.addBar} onClick={() => onAddToCart(product)}>
             <CartIcon />
             Add to Cart
-          </button>
-
-          <div className={styles.iconRow}>
+          </button> */}
+          {isInStock ? (
             <button
+              type="button"
+              className={styles.addBar}
+              onClick={() => {
+                const productVariantId = defaultVariant ? defaultVariant.id : product.id;
+                handleAddToCart(productVariantId, 1);
+              }}
+            >
+              <CartIcon />
+              Add to Cart
+            </button>
+          ) : (
+            <button type="button" className={styles.addBar} onClick={handleClick}>
+              Notify Me
+            </button>
+          )}
+          <div className={styles.iconRow}>
+            {/* <button
               type="button"
               className={styles.iconBtn}
               //onClick={() => onAddToCart(product)}
@@ -310,7 +328,26 @@ function ProductCard({
               title="Add to Cart"
             >
               <CartIcon />
+            </button> */}
+            <button
+              type="button"
+              className={styles.iconBtn}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (!isInStock) {
+                  handleClick(); // Send user to Product Detail Page to subscribe
+                  return;
+                }
+                const productVariantId = defaultVariant ? defaultVariant.id : product.id;
+                handleAddToCart(productVariantId, 1);
+              }}
+              aria-label={isInStock ? `Add ${product.name} to cart` : `Notify me about ${product.name}`}
+              title={isInStock ? "Add to Cart" : "Notify Me When Available"}
+            >
+              <CartIcon />
             </button>
+
             <button
               type="button"
               className={styles.iconBtn}
@@ -364,6 +401,11 @@ function ProductCard({
             <span className={styles.oldPrice}>{currency.format(product.compare_at_price!)}</span>
           ) : (null)}
         </div>
+        {isLowStock && (
+          <p className="mt-1 text-xs font-semibold text-amber-600">
+            Only {stockQuantity} left in stock!
+          </p>
+        )}
       </div>
     </motion.article>
   );

@@ -15,7 +15,7 @@ from rest_framework import viewsets, status, permissions, filters, mixins
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
-from .models import User, Bundle,BundleItem,Coupon, Address, Category,WishlistItem,Wishlist, Brand, Product, ProductVariant, AttributeValue, Inventory, Warehouse, Cart, CartItem, Order, OrderItem, Payment, ShippingMethod, Shipment, Notification, Testimonial, Social,PageVisit
+from .models import User,BackInStockSubscription, Bundle,BundleItem,Coupon, Address, Category,WishlistItem,Wishlist, Brand, Product, ProductVariant, AttributeValue, Inventory, Warehouse, Cart, CartItem, Order, OrderItem, Payment, ShippingMethod, Shipment, Notification, Testimonial, Social,PageVisit
 from .serializers import UserSerializer,CouponSerializer,ContactCreateSerializer,WishlistItemSerializer,WishlistSerializer,OrderDetailSerializer, AddressSerializer, CategorySerializer, BrandSerializer, ProductSerializer, ProductVariantSerializer, AttributeValueSerializer, InventorySerializer, WarehouseSerializer, CartSerializer, CartItemSerializer, OrderSerializer, OrderItemSerializer, PaymentSerializer, ShippingMethodSerializer, ShipmentSerializer, NotificationSerializer, TestimonialSerializer, SocialSerializer,PageVisitSerializer,BundleItemSerializer,BundleSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.authentication import JWTAuthentication
@@ -1335,3 +1335,22 @@ def preview_coupon(request):
         "new_total": str(subtotal - discount),
     })
 
+
+@api_view(["POST"])
+def subscribe_back_in_stock(request, product_id):
+    email = request.data.get("email")
+    if not email:
+        return Response({"error": "Email is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+    try:
+        product = Product.objects.get(id=product_id)
+    except Product.DoesNotExist:
+        return Response({"error": "Product not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    if product.stock_quantity > 0:
+        return Response({"error": "Product is currently in stock."}, status=status.HTTP_400_BAD_REQUEST)
+
+    BackInStockSubscription.objects.get_or_create(
+        product=product, email=email, notified=False
+    )
+    return Response({"message": "Subscribed successfully."}, status=status.HTTP_201_CREATED)

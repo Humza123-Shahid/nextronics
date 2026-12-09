@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { getAuthCookie } from "@/app/actions/auth";
 import { AnimatePresence, motion, Variants } from "framer-motion";
-import { Star, ChevronLeft, ChevronRight, ShoppingCart, Check, Flame, Sparkles } from "lucide-react";
+import { Star, ChevronLeft, ChevronRight, ShoppingCart, Check, Flame, Sparkles, Bell } from "lucide-react";
 
 
 export interface ProductVariant {
@@ -465,9 +465,13 @@ export default function VerticalProductSlider({
               //localStorage.setItem("productID", String(product.id))
               const defaultVariant = product.variants?.find(v => v.is_active) || product.variants?.[0];
               //console.log(product)
-              const stockQuantity = ((product as any).stock_quantity ?? 0);
+              //const stockQuantity = ((product as any).stock_quantity ?? 0);
               //console.log(stockQuantity)
+              //const isInStock = stockQuantity > 0;
+              const stockQuantity = ((product as any).stock_quantity ?? 0);
+              const lowStockThreshold = ((product as any).low_stock_threshold ?? 5);
               const isInStock = stockQuantity > 0;
+              const isLowStock = isInStock && stockQuantity <= lowStockThreshold;
               const justAdded = addedId === product.id;
               return (
                 // <motion.div
@@ -567,6 +571,11 @@ export default function VerticalProductSlider({
                           {product.originalPrice}
                         </span>
                       )}
+                      {isLowStock && (
+                        <span className="text-[10px] font-bold text-amber-400">
+                          • Only {stockQuantity} left
+                        </span>
+                      )}
                     </div>
                   </div>
 
@@ -574,21 +583,32 @@ export default function VerticalProductSlider({
                   <motion.button
                     type="button"
                     //onClick={() => handleAddToCart(product)}
+                    // onClick={(e) => {
+                    //   e.preventDefault();  // Prevents the <a> link from navigating
+                    //   e.stopPropagation(); // Prevents bubbling up to the parent card link
+                    //   if (!isInStock) {
+                    //     alert("Sorry, this item is currently out of stock.");
+                    //     return;
+                    //   }
+                    //   // Grab the first active variant's ID, or fallback to product ID if no variants exist
+                    //   //const defaultVariant = product.variants?.find(v => v.is_active) || product.variants?.[0];
+                    //   //console.log(product);
+                    //   //console.log(defaultVariant);
+                    //   const productVariantId = defaultVariant ? defaultVariant.id : product.id;
+                    //   //console.log(productVariantId);
+                    //   handleAddToCart(Number(productVariantId), 1);
+                    // }}
                     onClick={(e) => {
-                      e.preventDefault();  // Prevents the <a> link from navigating
-                      e.stopPropagation(); // Prevents bubbling up to the parent card link
                       if (!isInStock) {
-                        alert("Sorry, this item is currently out of stock.");
+                        // Do NOT call preventDefault() — allow the parent <a> tag to navigate to /products/${product.id}
                         return;
                       }
-                      // Grab the first active variant's ID, or fallback to product ID if no variants exist
-                      //const defaultVariant = product.variants?.find(v => v.is_active) || product.variants?.[0];
-                      //console.log(product);
-                      //console.log(defaultVariant);
+                      e.preventDefault();
+                      e.stopPropagation();
                       const productVariantId = defaultVariant ? defaultVariant.id : product.id;
-                      //console.log(productVariantId);
                       handleAddToCart(Number(productVariantId), 1);
                     }}
+                    title={isInStock ? "Add to Cart" : "Notify Me When Available"}
                     aria-label={`Add ${product.name} to cart`}
                     whileTap={{ scale: 0.85 }}
                     animate={justAdded ? { scale: [1, 1.15, 1] } : { scale: 1 }}
@@ -599,7 +619,18 @@ export default function VerticalProductSlider({
                       }`}
                   >
                     <AnimatePresence mode="wait" initial={false}>
-                      {justAdded ? (
+                      {!isInStock ? (
+                        <motion.span
+                          key="notify"
+                          initial={{ opacity: 0, rotate: -90, scale: 0.5 }}
+                          animate={{ opacity: 1, rotate: 0, scale: 1 }}
+                          exit={{ opacity: 0, rotate: 90, scale: 0.5 }}
+                          transition={{ duration: 0.2 }}
+                          className="flex items-center justify-center"
+                        >
+                          <Bell className="w-3.5 h-3.5 text-amber-400" />
+                        </motion.span>
+                      ) : justAdded ? (
                         <motion.span
                           key="check"
                           initial={{ opacity: 0, rotate: -90, scale: 0.5 }}

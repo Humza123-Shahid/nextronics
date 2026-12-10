@@ -310,8 +310,26 @@ class Order(models.Model):
     currency = models.CharField(max_length=10, default='USD')
     notes = models.TextField(blank=True)
     applied_bundles_snapshot = models.JSONField(default=list, blank=True)
+    # New fields for cancellation & return window tracking
+    delivered_at = models.DateTimeField(null=True, blank=True)
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    cancellation_reason = models.TextField(blank=True)
+
     placed_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    @property
+    def can_cancel(self) -> bool:
+        return self.status == "pending"
+
+    @property
+    def can_request_return(self) -> bool:
+        if self.status != "delivered" or not self.delivered_at:
+            return False
+        if hasattr(self, "return_request"):
+            return False
+        # Optional return window (e.g., 14 days after delivery)
+        return (timezone.now() - self.delivered_at).days <= 14
     # def update_status(self, new_status, notes=""):
     #     """Updates the order status and logs it in the history."""
     #     if self.status != new_status:
@@ -351,7 +369,23 @@ class OrderStatusHistory(models.Model):
     def __str__(self):
         return f"Order {self.order.order_number} -> {self.get_status_display()} at {self.created_at}"
 
-        
+class ReturnRequest(models.Model):
+    STATUS_CHOICES = [
+        ("requested", "Requested"),
+        ("approved", "Approved"),
+        ("received", "Item Received"),
+        ("refunded", "Refunded"),
+        ("rejected", "Rejected"),
+    ]
+
+    order = models.OneToOneField(Order, on_delete=models.CASCADE, related_name="return_request")
+    reason = models.CharField(max_length=120)
+    details = models.TextField(blank=True)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="requested")
+    refund_amount = models.DecimalField(max_digits=12, decimal_places=2)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+           
 class Payment(models.Model):
     STATUS_CHOICES = [('pending', 'Pending'), ('success', 'Success'), ('failed', 'Failed'), ('refunded', 'Refunded')]
  

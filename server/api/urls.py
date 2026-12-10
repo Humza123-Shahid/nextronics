@@ -2,7 +2,7 @@ from django.urls import path, include
 from . import views
 from rest_framework.routers import DefaultRouter
 from .views import (
-    UserViewSet, AddressViewSet, CategoryViewSet, BrandViewSet, ProductViewSet,
+    UserViewSet, AddressViewSet,OrderCancelView,OrderReturnRequestView, CategoryViewSet, BrandViewSet, ProductViewSet,
     ProductVariantViewSet,BundleViewSet,BundleItemViewSet, AttributeValueViewSet, InventoryViewSet, WarehouseViewSet,
     CartViewSet, CartItemViewSet, OrderViewSet, OrderItemViewSet, PaymentViewSet,
     ShippingMethodViewSet, ShipmentViewSet, NotificationViewSet,ContactViewSet, TestimonialViewSet,OrderDetailViewSet,
@@ -53,5 +53,7 @@ urlpatterns = [
     path('products/recently-viewed/', recently_viewed_products, name='recently-viewed'),
     path('products/<int:product_id>/bundles/', ProductBundleView.as_view(), name='product-bundles'),
     path('products/<int:product_id>/notify/', subscribe_back_in_stock, name='product-notify'),
+    path('orders/<int:pk>/cancel/', views.OrderCancelView.as_view()),
+    path('orders/<int:pk>/return-request/', views.OrderReturnRequestView.as_view()),
     path('', include(router.urls)),
 ]

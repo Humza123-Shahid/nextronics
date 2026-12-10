@@ -5,7 +5,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import F
 from django.utils import timezone
-from .models import Bundle,Coupon
+from .models import Bundle,Coupon,Order, ReturnRequest
 
 def get_variant_price(variant):
     """Resolves variant price using your price_override fallback logic."""
@@ -144,3 +144,85 @@ def validate_coupon(code: str, subtotal: Decimal, lock_row: bool = False) -> tup
 
     discount_amount = coupon.calculate_discount(subtotal)
     return coupon, discount_amount
+
+
+def cancel_order(
+    *,
+    order_id: int,
+    user=None,
+    guest_session_key: str | None = None,
+    reason: str = "",
+) -> Order:
+    with transaction.atomic():
+        base_qs = Order.objects.select_for_update().prefetch_related("items__product").filter(id=order_id)
+
+        if user is not None and getattr(user, "is_authenticated", False):
+            order = base_qs.filter(user=user).first()
+        elif guest_session_key:
+            order = base_qs.filter(user__isnull=True, cart__session_key=guest_session_key).first()
+        else:
+            raise ValidationError("Authentication or guest session key is required.")
+
+        if not order:
+            raise ValidationError("Order not found.")
+
+        # Match the exact value stored in Order.status (e.g. "pending" or "PENDING")
+        if str(order.status).lower() != "pending":
+            raise ValidationError(
+                f"Orders can only be cancelled while pending (current status: {order.status})."
+            )
+
+        # Restore inventory atomically
+        for item in order.items.all():
+            type(item.product).objects.filter(id=item.product_id).update(
+                stock_quantity=F("stock_quantity") + item.quantity
+            )
+
+        order.status = "cancelled"
+        order.cancelled_at = timezone.now()
+        order.cancellation_reason = reason
+        order.save(update_fields=["status", "cancelled_at", "cancellation_reason", "updated_at"])
+
+        return order
+
+
+def create_return_request(
+    *,
+    order_id: int,
+    user=None,
+    guest_session_key: str | None = None,
+    reason: str,
+    details: str = "",
+) -> ReturnRequest:
+    with transaction.atomic():
+        base_qs = Order.objects.select_for_update().filter(id=order_id)
+
+        if user is not None and getattr(user, "is_authenticated", False):
+            order = base_qs.filter(user=user).first()
+        elif guest_session_key:
+            order = base_qs.filter(user__isnull=True, cart__session_key=guest_session_key).first()
+        else:
+            raise ValidationError("Authentication or guest session key is required.")
+
+        if not order:
+            raise ValidationError("Order not found.")
+
+        if str(order.status).lower() != "delivered":
+            raise ValidationError(
+                f"Return requests are only allowed for delivered orders (current status: {order.status})."
+            )
+
+        if hasattr(order, "return_request"):
+            raise ValidationError("A return request already exists for this order.")
+
+        refund_amount = getattr(order, "grand_total", None)
+        if refund_amount is None:
+            refund_amount = getattr(order, "total_amount", Decimal("0.00"))
+
+        return_req = ReturnRequest.objects.create(
+            order=order,
+            reason=reason,
+            details=details,
+            refund_amount=refund_amount,
+        )
+        return return_req

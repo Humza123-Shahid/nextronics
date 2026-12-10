@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from django.core.exceptions import ValidationError as DjangoValidationError
-from .models import User,Bundle,BundleItem, Coupon,Address,Contact,WishlistItem,Wishlist, Category, Brand,OrderStatusHistory, Product, ProductVariant, AttributeValue, Inventory, Warehouse, Cart, CartItem, Order, OrderItem, Payment, ShippingMethod, Shipment, Notification, Testimonial, Social,PageVisit
+from .models import User,Bundle,BundleItem,ReturnRequest, Coupon,Address,Contact,WishlistItem,Wishlist, Category, Brand,OrderStatusHistory, Product, ProductVariant, AttributeValue, Inventory, Warehouse, Cart, CartItem, Order, OrderItem, Payment, ShippingMethod, Shipment, Notification, Testimonial, Social,PageVisit
 from django.db.models import F
 from decimal import Decimal
 from .services import get_cart_summary, calculate_per_variant_discounts, validate_coupon
@@ -381,6 +381,42 @@ class OrderStatusHistorySerializer(serializers.ModelSerializer):
         model = OrderStatusHistory
         fields = ['id', 'status', 'status_display', 'notes', 'created_at']
 
+class ReturnRequestCreateSerializer(serializers.Serializer):
+    reason = serializers.CharField(max_length=120)
+    details = serializers.CharField(required=False, allow_blank=True, default="")
+
+    def validate_reason(self, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise serializers.ValidationError("Please provide a return reason.")
+        return cleaned
+
+
+class ReturnRequestSerializer(serializers.ModelSerializer):
+    status_display = serializers.CharField(source="get_status_display", read_only=True)
+
+    class Meta:
+        model = ReturnRequest
+        fields = [
+            "id",
+            "order",
+            "reason",
+            "details",
+            "status",
+            "status_display",
+            "refund_amount",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = [
+            "id",
+            "order",
+            "status",
+            "status_display",
+            "refund_amount",
+            "created_at",
+            "updated_at",
+        ]
 
 class OrderDetailSerializer(serializers.ModelSerializer):
     items = OrderItemSerializer(many=True, read_only=True)
@@ -389,6 +425,9 @@ class OrderDetailSerializer(serializers.ModelSerializer):
     payment_method_display = serializers.CharField(source='get_payment_method_display', read_only=True)
     payment_status_display = serializers.CharField(source='get_payment_status_display', read_only=True)
     status_display = serializers.CharField(source='get_status_display', read_only=True)
+    return_request = ReturnRequestSerializer(read_only=True)
+    can_cancel = serializers.BooleanField(read_only=True)
+    can_request_return = serializers.BooleanField(read_only=True)
 
     class Meta:
         model = Order
@@ -397,7 +436,8 @@ class OrderDetailSerializer(serializers.ModelSerializer):
             'payment_status', 'payment_status_display', 'payment_method', 
             'payment_method_display', 'subtotal', 'discount_total', 
             'shipping_total', 'tax_total', 'grand_total', 'currency', 
-            'notes', 'placed_at', 'shipping_address', 'items', 'status_history'
+            'notes', 'placed_at', 'shipping_address', 'items','return_request', 'status_history',
+            'can_cancel','can_request_return'     
         ]
 
 
@@ -723,6 +763,12 @@ class OrderSerializer(serializers.ModelSerializer):
 
         return order
 
+
+class ReturnRequestSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ReturnRequest
+        fields = '__all__'
+
 class PaymentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Payment
@@ -763,3 +809,4 @@ class PageVisitSerializer(serializers.ModelSerializer):
     class Meta:
         model = PageVisit
         fields = '__all__'
+

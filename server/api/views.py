@@ -16,8 +16,10 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from .models import User,BackInStockSubscription, Bundle,BundleItem,Coupon, Address, Category,WishlistItem,Wishlist, Brand, Product, ProductVariant, AttributeValue, Inventory, Warehouse, Cart, CartItem, Order, OrderItem, Payment, ShippingMethod, Shipment, Notification, Testimonial, Social,PageVisit
-from .serializers import UserSerializer,CouponSerializer,ContactCreateSerializer,WishlistItemSerializer,WishlistSerializer,OrderDetailSerializer, AddressSerializer, CategorySerializer, BrandSerializer, ProductSerializer, ProductVariantSerializer, AttributeValueSerializer, InventorySerializer, WarehouseSerializer, CartSerializer, CartItemSerializer, OrderSerializer, OrderItemSerializer, PaymentSerializer, ShippingMethodSerializer, ShipmentSerializer, NotificationSerializer, TestimonialSerializer, SocialSerializer,PageVisitSerializer,BundleItemSerializer,BundleSerializer
+from .serializers import UserSerializer,ReturnRequestSerializer,ReturnRequestCreateSerializer,CouponSerializer,ContactCreateSerializer,WishlistItemSerializer,WishlistSerializer,OrderDetailSerializer, AddressSerializer, CategorySerializer, BrandSerializer, ProductSerializer, ProductVariantSerializer, AttributeValueSerializer, InventorySerializer, WarehouseSerializer, CartSerializer, CartItemSerializer, OrderSerializer, OrderItemSerializer, PaymentSerializer, ShippingMethodSerializer, ShipmentSerializer, NotificationSerializer, TestimonialSerializer, SocialSerializer,PageVisitSerializer,BundleItemSerializer,BundleSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
+from django.core.exceptions import ValidationError as DjangoValidationError
+from rest_framework.exceptions import ValidationError as DRFValidationError
 from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework.authentication import SessionAuthentication
 import uuid
@@ -31,7 +33,7 @@ from .models import Contact
 from .models import Product
 # from products.models import Product  # <-- change to your app's path
 from django.db.models import Case, When
-from .services import validate_coupon
+from .services import validate_coupon,cancel_order, create_return_request
 from .serializers import ProductCardSerializer
 
 
@@ -1354,3 +1356,65 @@ def subscribe_back_in_stock(request, product_id):
         product=product, email=email, notified=False
     )
     return Response({"message": "Subscribed successfully."}, status=status.HTTP_201_CREATED)
+
+
+
+class OrderCancelView(APIView):
+    authentication_classes = [JWTAuthentication]
+    permission_classes = [AllowAny]
+
+    def post(self, request, pk: int):
+        reason = request.data.get("reason", "")
+        guest_session_key = (
+            request.META.get("HTTP_X_GUEST_SESSION_KEY")
+            or request.data.get("session_key")
+            or request.session.get("order_id")
+        )
+        user = request.user if request.user and request.user.is_authenticated else None
+
+        try:
+            order = cancel_order(
+                order_id=pk,
+                user=user,
+                guest_session_key=guest_session_key,
+                reason=reason,
+            )
+        except DjangoValidationError as exc:
+            raise DRFValidationError({"detail": exc.messages})
+
+        return Response(
+            OrderSerializer(order, context={"request": request}).data,
+            status=status.HTTP_200_OK,
+        )
+
+
+class OrderReturnRequestView(APIView):
+    authentication_classes = [JWTAuthentication]
+    permission_classes = [AllowAny]
+
+    def post(self, request, pk: int):
+        serializer = ReturnRequestCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        guest_session_key = (
+            request.META.get("HTTP_X_GUEST_SESSION_KEY")
+            or request.data.get("session_key")
+            or request.session.get("order_id")
+        )
+        user = request.user if request.user and request.user.is_authenticated else None
+
+        try:
+            return_req = create_return_request(
+                order_id=pk,
+                user=user,
+                guest_session_key=guest_session_key,
+                reason=serializer.validated_data["reason"],
+                details=serializer.validated_data.get("details", ""),
+            )
+        except DjangoValidationError as exc:
+            raise DRFValidationError({"detail": exc.messages})
+
+        return Response(
+            ReturnRequestSerializer(return_req, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
+        )

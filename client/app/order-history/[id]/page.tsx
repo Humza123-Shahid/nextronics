@@ -46,6 +46,15 @@ interface Address {
     country: string;
 }
 
+interface ReturnRequest {
+    id: number;
+    status: string;
+    reason: string;
+    details: string;
+    refund_amount: string;
+    created_at: string;
+}
+
 interface OrderDetail {
     id: number;
     order_number: string;
@@ -65,6 +74,10 @@ interface OrderDetail {
     shipping_address: Address;
     items: OrderItem[];
     status_history: StatusHistoryItem[];
+    can_cancel?: boolean;
+    can_request_return?: boolean;
+    return_request?: ReturnRequest | null;
+
 }
 
 const ALL_STEPS = [
@@ -81,6 +94,15 @@ export default function OrderDetailsPage() {
     const router = useRouter();
     const [order, setOrder] = useState<OrderDetail | null>(null);
     const [loading, setLoading] = useState(true);
+
+    const [actionError, setActionError] = useState<string | null>(null);
+    const [actionSuccess, setActionSuccess] = useState<string | null>(null);
+    const [submittingAction, setSubmittingAction] = useState(false);
+
+    const [showReturnForm, setShowReturnForm] = useState(false);
+    const [returnReason, setReturnReason] = useState("Damaged or defective item");
+    const [returnDetails, setReturnDetails] = useState("");
+
 
     const orderId = params?.id;
 
@@ -150,7 +172,122 @@ export default function OrderDetailsPage() {
             </div>
         );
     }
+    const API_BASE = "http://127.0.0.1:8080/api";
 
+    async function buildOrderHeaders(): Promise<Record<string, string>> {
+        const token = await getAuthCookie();
+        const guestSessionKey = localStorage.getItem("guest_session_key");
+
+        const headers: Record<string, string> = {
+            "Content-Type": "application/json",
+        };
+
+        if (token && token !== "null" && token !== "undefined" && token.trim() !== "") {
+            headers["Authorization"] = `Bearer ${token}`;
+        } else if (guestSessionKey && guestSessionKey !== "null" && guestSessionKey !== "undefined") {
+            headers["X-Guest-Session-Key"] = guestSessionKey;
+        }
+
+        return headers;
+    }
+
+
+    async function loadOrderDetails(id: string | string[]) {
+        const headers = await buildOrderHeaders();
+        const response = await fetch(`http://127.0.0.1:8080/api/order-details/${id}/`, {
+            method: "GET",
+            headers,
+            cache: "no-store",
+        });
+
+        if (!response.ok) {
+            throw new Error("Failed to retrieve order details.");
+        }
+
+        return (await response.json()) as OrderDetail;
+    }
+
+    async function handleCancelOrder() {
+        if (!order || !orderId) return;
+        setSubmittingAction(true);
+        setActionError(null);
+        setActionSuccess(null);
+
+        try {
+            const headers = await buildOrderHeaders();
+            const res = await fetch(`${API_BASE}/orders/${order.id}/cancel/`, {
+                method: "POST",
+                headers,
+                body: JSON.stringify({ reason: "Cancelled by customer" }),
+            });
+            const data = await res.json();
+
+            if (!res.ok) {
+                throw new Error(data.detail || data[0] || "Could not cancel order.");
+            }
+
+            try {
+                const freshOrder = await loadOrderDetails(orderId);
+                setOrder(freshOrder);
+            } catch {
+                // Fallback if re-fetch fails: preserve existing nested fields and only update status
+                setOrder((prev) =>
+                    prev
+                        ? {
+                            ...prev,
+                            status: data?.status || "cancelled",
+                            status_display: data?.status_display || "Cancelled",
+                            can_cancel: false,
+                        }
+                        : prev
+                );
+            }
+
+            setActionSuccess("Order has been cancelled.");
+        } catch (err: any) {
+            setActionError(err.message || "Failed to cancel order.");
+        } finally {
+            setSubmittingAction(false);
+        }
+    }
+
+    async function handleReturnSubmit(e: React.FormEvent) {
+        e.preventDefault();
+        if (!order) return;
+        setSubmittingAction(true);
+        setActionError(null);
+        setActionSuccess(null);
+
+        try {
+            const headers = await buildOrderHeaders();
+            const res = await fetch(`${API_BASE}/orders/${order.id}/return-request/`, {
+                method: "POST",
+                headers,
+                body: JSON.stringify({
+                    reason: returnReason,
+                    details: returnDetails,
+                }),
+            });
+            const data = await res.json();
+
+            if (!res.ok) {
+                throw new Error(data.detail || data[0] || "Could not submit return request.");
+            }
+
+            setOrder({
+                ...order,
+                can_request_return: false,
+                return_request: data,
+            });
+            setShowReturnForm(false);
+            setReturnDetails("");
+            setActionSuccess("Return / refund request submitted.");
+        } catch (err: any) {
+            setActionError(err.message || "Failed to submit return request.");
+        } finally {
+            setSubmittingAction(false);
+        }
+    }
     // Map history logs into a lookup table for quick timestamp referencing
     const historyMap = new Map<string, string>();
     order.status_history?.forEach((h) => {
@@ -171,6 +308,16 @@ export default function OrderDetailsPage() {
             <OrderDetailHeader />
             <div className="min-h-screen bg-gray-50/60 py-8 px-4 sm:px-6 lg:px-8">
                 <div className="max-w-5xl mx-auto space-y-6">
+                    {actionError && (
+                        <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-sm text-rose-700">
+                            {actionError}
+                        </div>
+                    )}
+                    {actionSuccess && (
+                        <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-700">
+                            {actionSuccess}
+                        </div>
+                    )}
                     {/* Header & Navigation */}
                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                         <div>
@@ -200,6 +347,16 @@ export default function OrderDetailsPage() {
                                     Cancel Order
                                 </button>
                             )} */}
+                            {order.status === "pending" && order.can_cancel !== false && (
+                                <button
+                                    type="button"
+                                    disabled={submittingAction}
+                                    onClick={handleCancelOrder}
+                                    className="px-4 py-2 text-sm font-medium text-rose-600 bg-white border border-rose-200 rounded-xl hover:bg-rose-50 disabled:opacity-50 transition"
+                                >
+                                    {submittingAction ? "Cancelling..." : "Cancel Order"}
+                                </button>
+                            )}
                             <button
                                 onClick={() => window.print()}
                                 className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-200 rounded-xl shadow-sm hover:bg-gray-50 transition"
@@ -400,6 +557,90 @@ export default function OrderDetailsPage() {
                                     </div>
                                 </div>
                             </div>
+                            {order.status === "delivered" && (
+                                <div className="bg-white rounded-2xl border border-gray-200/80 shadow-sm p-6 space-y-3">
+                                    <h2 className="text-base font-semibold text-gray-900">Returns & Refunds</h2>
+
+                                    {order.return_request ? (
+                                        <div className="text-sm text-gray-600 space-y-1.5 pt-1">
+                                            <div className="flex items-center justify-between">
+                                                <span className="text-gray-500">Status</span>
+                                                <span className="font-semibold text-indigo-700 capitalize">
+                                                    {order.return_request.status}
+                                                </span>
+                                            </div>
+                                            <div className="flex items-center justify-between">
+                                                <span className="text-gray-500">Reason</span>
+                                                <span className="font-medium text-gray-900">{order.return_request.reason}</span>
+                                            </div>
+                                            <div className="flex items-center justify-between">
+                                                <span className="text-gray-500">Refund Amount</span>
+                                                <span className="font-semibold text-gray-900">
+                                                    {order.currency} {Number(order.return_request.refund_amount).toLocaleString()}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    ) : order.can_request_return === false ? (
+                                        <p className="text-sm text-gray-500">
+                                            The return window for this order has expired.
+                                        </p>
+                                    ) : !showReturnForm ? (
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowReturnForm(true)}
+                                            className="w-full px-4 py-2.5 text-sm font-medium text-white bg-indigo-600 rounded-xl hover:bg-indigo-700 transition"
+                                        >
+                                            Request Return / Refund
+                                        </button>
+                                    ) : (
+                                        <form onSubmit={handleReturnSubmit} className="space-y-3 pt-1">
+                                            <div>
+                                                <label className="block text-xs font-medium text-gray-700 mb-1">
+                                                    Reason
+                                                </label>
+                                                <select
+                                                    value={returnReason}
+                                                    onChange={(e) => setReturnReason(e.target.value)}
+                                                    className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm text-gray-900"
+                                                >
+                                                    <option value="Damaged or defective item">Damaged or defective item</option>
+                                                    <option value="Wrong item received">Wrong item received</option>
+                                                    <option value="Item not as described">Item not as described</option>
+                                                    <option value="No longer needed">No longer needed</option>
+                                                </select>
+                                            </div>
+                                            <div>
+                                                <label className="block text-xs font-medium text-gray-700 mb-1">
+                                                    Details (optional)
+                                                </label>
+                                                <textarea
+                                                    rows={3}
+                                                    value={returnDetails}
+                                                    onChange={(e) => setReturnDetails(e.target.value)}
+                                                    placeholder="Describe the issue..."
+                                                    className="w-full rounded-xl border border-gray-200 px-3 py-2 text-sm text-gray-900"
+                                                />
+                                            </div>
+                                            <div className="flex items-center gap-2">
+                                                <button
+                                                    type="submit"
+                                                    disabled={submittingAction}
+                                                    className="flex-1 px-4 py-2 text-sm font-medium text-white bg-indigo-600 rounded-xl hover:bg-indigo-700 disabled:opacity-50 transition"
+                                                >
+                                                    {submittingAction ? "Submitting..." : "Submit Request"}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setShowReturnForm(false)}
+                                                    className="px-3 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 transition"
+                                                >
+                                                    Cancel
+                                                </button>
+                                            </div>
+                                        </form>
+                                    )}
+                                </div>
+                            )}
                         </div>
                     </div>
                 </div>

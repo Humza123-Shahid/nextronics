@@ -132,7 +132,14 @@ export default function ViewOrderModal() {
                                 </span>
                             </div>
                         </div>
-
+                        {order.delivered_at && (
+                            <div>
+                                <span className="text-[#8A99AD] font-semibold uppercase block mb-1 text-[10px]">Delivered At</span>
+                                <p className="text-[#DEE4EE] font-mono">
+                                    {new Date(order.delivered_at).toLocaleString()}
+                                </p>
+                            </div>
+                        )}
                         {order.notes && (
                             <div>
                                 <span className="text-[#8A99AD] font-semibold uppercase block mb-1 text-[10px]">Notes</span>

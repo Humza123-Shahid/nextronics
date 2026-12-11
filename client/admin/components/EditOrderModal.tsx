@@ -18,6 +18,7 @@ export default function EditOrderModal() {
         shipping_total: "0.00",
         tax_total: "0.00",
         currency: "USD",
+        delivered_at: "",
         notes: "",
     });
 
@@ -41,6 +42,9 @@ export default function EditOrderModal() {
                 shipping_total: ord.shipping_total ?? "0.00",
                 tax_total: ord.tax_total ?? "0.00",
                 currency: ord.currency ?? "USD",
+                delivered_at: ord.delivered_at
+                    ? new Date(ord.delivered_at).toISOString().slice(0, 16)
+                    : "",
                 notes: ord.notes ?? "",
             });
         }
@@ -78,6 +82,7 @@ export default function EditOrderModal() {
                 shipping_total: Number(formData.shipping_total),
                 tax_total: Number(formData.tax_total),
                 grand_total: Number(grandTotal),
+                delivered_at: formData.delivered_at ? new Date(formData.delivered_at).toISOString() : null,
             };
 
             if (updateOrder) {
@@ -268,7 +273,16 @@ export default function EditOrderModal() {
                         <span className="text-xs text-[#8A99AD] font-medium">Calculated Grand Total:</span>
                         <span className="text-base font-bold text-emerald-400">${grandTotal} {formData.currency}</span>
                     </div>
-
+                    <div>
+                        <label className="mb-1 block text-[#8A99AD] font-medium">Delivered At</label>
+                        <input
+                            type="datetime-local"
+                            name="delivered_at"
+                            value={formData.delivered_at || ""}
+                            onChange={handleInputChange}
+                            className="w-full rounded-lg border border-[#2E3A47] bg-[#24303F] px-3 py-2 text-white focus:border-blue-500 focus:outline-none"
+                        />
+                    </div>
                     <div>
                         <label className="mb-1 block text-[#8A99AD] font-medium">Notes</label>
                         <textarea

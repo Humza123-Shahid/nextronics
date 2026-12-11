@@ -29,6 +29,7 @@ import {
   Bundle,
   BundleItem,
   Coupon,
+  ReturnRequest,
 } from "../types";
 import { api } from "../services/api";
 import { getAuthCookie } from "@/admin/actions/auth";
@@ -142,7 +143,18 @@ interface AdminContextType {
   // updateNotification: (id: number | string, variant: FormData | Partial<Notification>) => Promise<void>;
   // deleteNotification: (id: number | string) => Promise<void>;
 
-
+  // ReturnRequests CRUD & State
+  returnRequests: ReturnRequest[];
+  fetchReturnRequests: () => Promise<void>;
+  addReturnRequest: (req: Omit<ReturnRequest, "id" | "created_at" | "updated_at"> | Record<string, any>) => Promise<void>;
+  updateReturnRequest: (id: number | string, req: Partial<ReturnRequest> | Record<string, any>) => Promise<void>;
+  deleteReturnRequest: (id: number | string) => Promise<void>;
+  selectedReturnRequestForView: ReturnRequest | null;
+  setSelectedReturnRequestForView: (req: ReturnRequest | null) => void;
+  selectedReturnRequestForEdit: ReturnRequest | null;
+  setSelectedReturnRequestForEdit: (req: ReturnRequest | null) => void;
+  isAddReturnRequestModalOpen: boolean;
+  setIsAddReturnRequestModalOpen: (open: boolean) => void;
 
   // Warehouses CRUD & State
   warehouses: Warehouse[];
@@ -2603,6 +2615,119 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
     }
   }, [fetchCoupons]);
 
+
+  // ReturnRequests State & Modals
+  const [returnRequests, setReturnRequests] = useState<ReturnRequest[]>([]);
+  const [selectedReturnRequestForView, setSelectedReturnRequestForView] = useState<ReturnRequest | null>(null);
+  const [selectedReturnRequestForEdit, setSelectedReturnRequestForEdit] = useState<ReturnRequest | null>(null);
+  const [isAddReturnRequestModalOpen, setIsAddReturnRequestModalOpen] = useState<boolean>(false);
+
+  // Foreign key helper: Resolve Order Number & User Email from Order -> User
+  const enrichReturnRequestWithOrderDetails = useCallback(
+    (req: any, orderList: Order[], userList: User[]): ReturnRequest => {
+      const orderId = req.order_id ?? (typeof req.order === "object" ? req.order?.id : req.order);
+      const matchedOrder = orderList.find((o) => String(o.id) === String(orderId));
+
+      const userId =
+        matchedOrder?.user_id ??
+        (typeof matchedOrder?.user === "object" ? (matchedOrder.user as any)?.id : matchedOrder?.user);
+      const matchedUser = userList.find((u) => String(u.id) === String(userId));
+
+      const orderNumDisplay =
+        matchedOrder?.order_number ||
+        (typeof req.order === "object" ? req.order?.order_number : null) ||
+        `Order #${orderId}`;
+
+      const userEmailDisplay =
+        matchedUser?.email ||
+        (matchedOrder as any)?.user_email ||
+        (matchedOrder as any)?.email ||
+        "Guest / N/A";
+
+      const orderDisplayLabel = `${orderNumDisplay} (${userEmailDisplay})`;
+
+      return {
+        ...req,
+        order: Number(orderId),
+        order_id: Number(orderId),
+        order_number_display: orderNumDisplay,
+        user_email_display: userEmailDisplay,
+        order_display_label: orderDisplayLabel,
+      };
+    },
+    []
+  );
+
+  const fetchReturnRequests = useCallback(async () => {
+    try {
+      const token = await getAuthToken();
+      if (!token) return;
+      const data = await api.get<ReturnRequest[]>("/return-requests/", token || undefined);
+      const enriched = data.map((r) => enrichReturnRequestWithOrderDetails(r, orders, users));
+      setReturnRequests(enriched);
+    } catch (err: any) {
+      console.error("Failed to fetch return requests:", err);
+    }
+  }, [orders, users, enrichReturnRequestWithOrderDetails, getAuthToken]);
+
+  const addReturnRequest = async (
+    newReq: Omit<ReturnRequest, "id" | "created_at" | "updated_at"> | Record<string, any>
+  ) => {
+    const token = await getAuthToken();
+    const payload = {
+      order: Number(newReq.order),
+      reason: String(newReq.reason).trim(),
+      details: newReq.details || "",
+      status: newReq.status || "requested",
+      refund_amount: Number(newReq.refund_amount),
+    };
+    const created = await api.post<ReturnRequest>("/return-requests/", payload, token || undefined);
+    const enriched = enrichReturnRequestWithOrderDetails(created, orders, users);
+    setReturnRequests((prev) => [enriched, ...prev]);
+  };
+
+  const updateReturnRequest = async (
+    id: number | string,
+    updatedFields: Partial<ReturnRequest> | Record<string, any>
+  ) => {
+    const token = await getAuthToken();
+    const payload: Record<string, any> = {
+      ...updatedFields,
+      ...(updatedFields.order !== undefined && { order: Number(updatedFields.order) }),
+      ...(updatedFields.refund_amount !== undefined && {
+        refund_amount: Number(updatedFields.refund_amount),
+      }),
+    };
+    const updated = await api.patch<ReturnRequest>(
+      `/return-requests/${id}/`,
+      payload,
+      token || undefined
+    );
+    const enriched = enrichReturnRequestWithOrderDetails(updated, orders, users);
+    setReturnRequests((prev) => prev.map((r) => (r.id === id ? enriched : r)));
+  };
+
+  const deleteReturnRequest = async (id: number | string) => {
+    const token = await getAuthToken();
+    await api.delete(`/return-requests/${id}/`, token || undefined);
+    setReturnRequests((prev) => prev.filter((r) => r.id !== id));
+  };
+
+  useEffect(() => {
+    if (!initialFetchRef.current.returnRequests) {
+      initialFetchRef.current.returnRequests = true;
+      fetchReturnRequests();
+    }
+  }, [fetchReturnRequests]);
+
+  useEffect(() => {
+    if (returnRequests.length > 0) {
+      setReturnRequests((prev) =>
+        prev.map((r) => enrichReturnRequestWithOrderDetails(r, orders, users))
+      );
+    }
+  }, [orders, users, enrichReturnRequestWithOrderDetails]);
+
   return (
     <AdminContext.Provider
       value={{
@@ -2957,6 +3082,20 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
         setSelectedCouponForEdit,
         isAddCouponModalOpen,
         setIsAddCouponModalOpen,
+
+
+        // ReturnRequests CRUD & State
+        returnRequests,
+        fetchReturnRequests,
+        addReturnRequest,
+        updateReturnRequest,
+        deleteReturnRequest,
+        selectedReturnRequestForView,
+        setSelectedReturnRequestForView,
+        selectedReturnRequestForEdit,
+        setSelectedReturnRequestForEdit,
+        isAddReturnRequestModalOpen,
+        setIsAddReturnRequestModalOpen,
       }}
     >
       {children}

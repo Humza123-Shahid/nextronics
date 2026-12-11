@@ -36,6 +36,7 @@ import {
   Truck,
   Ticket,
   Container,
+  Undo2,
 } from "lucide-react";
 import { useAdmin } from "../context/AdminContext";
 
@@ -58,6 +59,7 @@ const MAIN_NAV_ITEMS: NavItem[] = [
   { name: "Categories", href: "/admin/categories", icon: Layers },
   { name: "Orders", href: "/admin/orders", icon: ClipboardList, badge: "New", badgeColor: "bg-blue-500 text-white" },
   { name: "Order Items", href: "/admin/orderitems", icon: Package },
+  { name: "Return Requests", href: "/admin/returnrequests", icon: Undo2 },
   { name: "Coupons", href: "/admin/coupons", icon: Ticket },
   { name: "Payments", href: "/admin/payments", icon: CreditCard },
   { name: "Shipping Methods", href: "/admin/shippingmethods", icon: Truck },

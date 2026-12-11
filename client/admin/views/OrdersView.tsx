@@ -174,6 +174,11 @@ export default function OrdersView() {
                                                     >
                                                         {o.status}
                                                     </span>
+                                                    {o.delivered_at && (
+                                                        <span className="block text-[10px] text-[#8A99AD] mt-1 font-mono">
+                                                            Delivered: {new Date(o.delivered_at).toLocaleDateString()}
+                                                        </span>
+                                                    )}  
                                                 </td>
 
                                                 <td className="py-4 px-4 sm:px-6 text-right">

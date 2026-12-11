@@ -18,6 +18,7 @@ export default function AddOrderModal() {
         shipping_total: "0.00",
         tax_total: "0.00",
         currency: "USD",
+        delivered_at: "",
         notes: "",
     });
 
@@ -56,6 +57,7 @@ export default function AddOrderModal() {
                 tax_total: Number(formData.tax_total),
                 grand_total: Number(grandTotal),
                 currency: formData.currency || "USD",
+                delivered_at: formData.delivered_at ? new Date(formData.delivered_at).toISOString() : null,
                 notes: formData.notes,
                 user: formData.user ? Number(formData.user) : null,
                 shipping_address: formData.shipping_address ? Number(formData.shipping_address) : null,
@@ -263,7 +265,16 @@ export default function AddOrderModal() {
                         <span className="text-xs text-[#8A99AD] font-medium">Calculated Grand Total:</span>
                         <span className="text-base font-bold text-emerald-400">${grandTotal} {formData.currency}</span>
                     </div>
-
+                    <div>
+                        <label className="mb-1 block text-[#8A99AD] font-medium">Delivered At</label>
+                        <input
+                            type="datetime-local"
+                            name="delivered_at"
+                            value={formData.delivered_at}
+                            onChange={handleInputChange}
+                            className="w-full rounded-lg border border-[#2E3A47] bg-[#24303F] px-3 py-2 text-white focus:border-blue-500 focus:outline-none"
+                        />
+                    </div>
                     {/* Notes */}
                     <div>
                         <label className="mb-1 block text-[#8A99AD] font-medium">Notes</label>

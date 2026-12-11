@@ -1,8 +1,9 @@
+# from server.api.views import ReturnRequestViewSet
 from django.urls import path, include
 from . import views
 from rest_framework.routers import DefaultRouter
 from .views import (
-    UserViewSet, AddressViewSet,OrderCancelView,OrderReturnRequestView, CategoryViewSet, BrandViewSet, ProductViewSet,
+    UserViewSet, AddressViewSet,ReturnRequestViewSet,OrderCancelView,OrderReturnRequestView, CategoryViewSet, BrandViewSet, ProductViewSet,
     ProductVariantViewSet,BundleViewSet,BundleItemViewSet, AttributeValueViewSet, InventoryViewSet, WarehouseViewSet,
     CartViewSet, CartItemViewSet, OrderViewSet, OrderItemViewSet, PaymentViewSet,
     ShippingMethodViewSet, ShipmentViewSet, NotificationViewSet,ContactViewSet, TestimonialViewSet,OrderDetailViewSet,
@@ -25,6 +26,7 @@ router.register(r'carts', CartViewSet)
 router.register(r'cart-items', CartItemViewSet)
 router.register(r'orders', OrderViewSet, basename='order')
 router.register(r'order-items', OrderItemViewSet)
+router.register(r'return-requests', ReturnRequestViewSet)
 router.register(r'coupons', CouponViewSet)
 router.register(r'order-details', OrderDetailViewSet, basename='order-detail')
 router.register(r'payments', PaymentViewSet)

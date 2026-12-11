@@ -212,6 +212,7 @@ export interface Order {
 
   // Metadata & Timestamps
   notes?: string;
+  delivered_at?: string | null
   placed_at?: string;
   created_at?: string;
   updated_at?: string;
@@ -428,4 +429,28 @@ export interface Coupon {
   usage_limit: number | null;
   used_count: number;
   is_active: boolean;
+}
+
+export type ReturnRequestStatus =
+  | "requested"
+  | "approved"
+  | "received"
+  | "refunded"
+  | "rejected";
+
+export interface ReturnRequest {
+  id: number;
+  order: number; // Stores Order ID (OneToOneField)
+  order_id?: number;
+  reason: string;
+  details: string;
+  status: ReturnRequestStatus;
+  refund_amount: string | number;
+  created_at?: string;
+  updated_at?: string;
+
+  // Frontend-enriched relational display fields
+  order_number_display?: string;
+  user_email_display?: string;
+  order_display_label?: string;
 }

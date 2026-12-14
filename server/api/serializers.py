@@ -1,6 +1,7 @@
 from rest_framework import serializers
 from django.core.exceptions import ValidationError as DjangoValidationError
-from .models import User,Bundle,BundleItem,ReturnRequest, Coupon,Address,Contact,WishlistItem,Wishlist, Category, Brand,OrderStatusHistory, Product, ProductVariant, AttributeValue, Inventory, Warehouse, Cart, CartItem, Order, OrderItem, Payment, ShippingMethod, Shipment, Notification, Testimonial, Social,PageVisit
+from .models import User,Bundle,Profile,BundleItem,ReturnRequest, Coupon,Address,Contact,WishlistItem,Wishlist, Category, Brand,OrderStatusHistory, Product, ProductVariant, AttributeValue, Inventory, Warehouse, Cart, CartItem, Order, OrderItem, Payment, ShippingMethod, Shipment, Notification, Testimonial, Social,PageVisit
+from django.contrib.auth.password_validation import validate_password
 from django.db.models import F
 from decimal import Decimal
 from .services import get_cart_summary, calculate_per_variant_discounts, validate_coupon
@@ -11,10 +12,46 @@ class UserSerializer(serializers.ModelSerializer):
         model = User
         fields = '__all__'
 
+class ProfileSerializer(serializers.ModelSerializer):
+    first_name = serializers.CharField(source="user.first_name")
+    last_name = serializers.CharField(source="user.last_name")
+    email = serializers.EmailField(source="user.email", read_only=True)
+
+    class Meta:
+        model = Profile
+        fields = ["first_name", "last_name", "email", "phone", "avatar"]
+
+    def validate_avatar(self, f):
+        if f and f.size > 2 * 1024 * 1024:
+            raise serializers.ValidationError("Max 2MB.")
+        if f and f.content_type not in ("image/jpeg", "image/png", "image/webp"):
+            raise serializers.ValidationError("Unsupported image type.")
+        return f
+
+    def update(self, instance, validated):
+        user_data = validated.pop("user", {})
+        for k, v in user_data.items():
+            setattr(instance.user, k, v)
+        instance.user.save()
+        return super().update(instance, validated)
+
 class AddressSerializer(serializers.ModelSerializer):
     class Meta:
         model = Address
-        fields = '__all__'
+        exclude = ["user"]
+
+class PasswordChangeSerializer(serializers.Serializer):
+    current_password = serializers.CharField(write_only=True)
+    new_password = serializers.CharField(write_only=True)
+
+    def validate_current_password(self, v):
+        if not self.context["request"].user.check_password(v):
+            raise serializers.ValidationError("Incorrect password.")
+        return v
+
+    def validate_new_password(self, v):
+        validate_password(v, self.context["request"].user)
+        return v
 
 class CategorySerializer(serializers.ModelSerializer):
     class Meta:

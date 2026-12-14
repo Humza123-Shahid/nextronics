@@ -22,6 +22,8 @@ import {
   LogIn,
   UserPlus,
   ShieldCheck,
+  MapPin,   // add
+  Lock,     // add
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { GADGET_TAB_MAP, goToGadgets } from "../lib/gadgetsNav"; // adjust path if needed
@@ -98,6 +100,12 @@ const CATEGORIES: CategoryItem[] = [
   { id: "video-games", name: "Video Games", href: shopHref("Video Games") },
   { id: "watches", name: "Watches", href: shopHref("Watches") },
   { id: "gadgets", name: "Gadgets", href: shopHref("Gadgets") },
+];
+
+const ACCOUNT_LINKS = [
+  { name: "My Profile", href: "/profile", icon: User },
+  { name: "Address Book", href: "/profile/addresses", icon: MapPin },
+  { name: "Password & Security", href: "/profile/security", icon: Lock },
 ];
 
 const NAV_ITEMS = [
@@ -874,6 +882,17 @@ export default function Header({
                             <History className="w-4 h-4 text-cyan-400" />
                             <span>Order History</span>
                           </Link>
+                          {ACCOUNT_LINKS.map(({ name, href, icon: Icon }) => (
+                            <Link
+                              key={href}
+                              href={href}
+                              onClick={() => setAccountDropdownOpen(false)}
+                              className="flex items-center gap-2 px-3 py-2 rounded-lg text-slate-300 hover:bg-slate-800/80 hover:text-white transition-colors"
+                            >
+                              <Icon className="w-4 h-4 text-cyan-400" />
+                              <span>{name}</span>
+                            </Link>
+                          ))}
                           <button
                             type="button"
                             onClick={() => {
@@ -1204,7 +1223,19 @@ export default function Header({
                         <p className="text-[11px] text-slate-400 truncate">{user?.email}</p>
                       </div>
                     </div>
-
+                    <div className="grid gap-0.5 pt-1 border-t border-slate-800/80">
+                      {ACCOUNT_LINKS.map(({ name, href, icon: Icon }) => (
+                        <Link
+                          key={href}
+                          href={href}
+                          onClick={() => setMobileMenuOpen(false)}
+                          className="flex items-center gap-2 px-2 py-2 rounded-lg text-xs font-medium text-slate-300 hover:bg-slate-800/80 hover:text-white transition-colors"
+                        >
+                          <Icon className="w-4 h-4 text-cyan-400" />
+                          <span>{name}</span>
+                        </Link>
+                      ))}
+                    </div>
                     <div className="flex items-center gap-2 pt-1 border-t border-slate-800/80">
                       {isAdmin && (
                         <Link
@@ -1524,7 +1555,17 @@ export default function Header({
                                 <ShoppingBag className="w-4 h-4 text-cyan-400" />
                                 <span>Browse Shop</span>
                               </Link>
-
+                              {ACCOUNT_LINKS.map(({ name, href, icon: Icon }) => (
+                                <Link
+                                  key={href}
+                                  href={href}
+                                  onClick={() => setAccountDropdownOpen(false)}
+                                  className="flex items-center gap-2 px-3 py-2 rounded-lg text-slate-300 hover:bg-slate-800/80 hover:text-white transition-colors"
+                                >
+                                  <Icon className="w-4 h-4 text-cyan-400" />
+                                  <span>{name}</span>
+                                </Link>
+                              ))}
                               <button
                                 type="button"
                                 onClick={() => {

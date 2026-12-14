@@ -1,7 +1,7 @@
 import uuid
 from django.db import models
 from decimal import Decimal
-from django.db.models import Q, F
+from django.db.models import Q, F, UniqueConstraint
 from django.utils import timezone
 from django.contrib.auth.models import AbstractUser
 from django.utils.text import slugify
@@ -23,6 +23,12 @@ class User(AbstractUser):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+
+class Profile(models.Model):
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="profile")
+    phone = models.CharField(max_length=20, blank=True)
+    avatar = models.ImageField(upload_to="avatars/%Y/%m/", blank=True, null=True)
+
 class Address(models.Model):
     """A user can have multiple shipping/billing addresses."""
     ADDRESS_TYPE_CHOICES = [('shipping', 'Shipping'), ('billing', 'Billing')]
@@ -37,8 +43,19 @@ class Address(models.Model):
     state = models.CharField(max_length=100)
     country = models.CharField(max_length=100)
     postal_code = models.CharField(max_length=20)
-    is_default = models.BooleanField(default=False)
+    # is_default = models.BooleanField(default=False)
+    is_default_shipping = models.BooleanField(default=False)
+    is_default_billing = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            # DB-level guarantee: max one default of each type per user
+            UniqueConstraint(fields=["user"], condition=Q(is_default_shipping=True),
+                             name="uniq_default_shipping_per_user"),
+            UniqueConstraint(fields=["user"], condition=Q(is_default_billing=True),
+                             name="uniq_default_billing_per_user"),
+        ]
 
 class Category(models.Model):
     """Self-referential category tree (supports subcategories)."""

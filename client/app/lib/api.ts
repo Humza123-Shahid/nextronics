@@ -1,5 +1,8 @@
 // lib/api.ts
 import type { CompareResponse } from '@/app/types/compare';
+import { getAuthCookie } from "@/app/actions/auth"; // same helper your Header/cart code already uses
+
+// const API_URL = process.env.API_URL ?? "http://127.0.0.1:8080";
 export interface ProductVariant {
     id: number;
     sku: string;
@@ -44,4 +47,16 @@ export async function fetchCompare(ids: number[]): Promise<CompareResponse> {
         throw new Error(body?.detail ?? 'Could not load the comparison.');
     }
     return res.json();
+}
+export async function api(path: string, init: RequestInit = {}) {
+    const token = await getAuthCookie();
+    const hasToken = token && token !== "null" && token !== "undefined" && token.trim() !== "";
+    return fetch(`${API_URL}${path}`, {
+        ...init,
+        headers: {
+            ...((init.headers as Record<string, string>) ?? {}),
+            ...(hasToken ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        cache: "no-store",
+    });
 }

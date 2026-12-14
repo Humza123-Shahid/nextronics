@@ -15,8 +15,8 @@ from rest_framework import viewsets, status, permissions, filters, mixins
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
-from .models import User,ReturnRequest,BackInStockSubscription, Bundle,BundleItem,Coupon, Address, Category,WishlistItem,Wishlist, Brand, Product, ProductVariant, AttributeValue, Inventory, Warehouse, Cart, CartItem, Order, OrderItem, Payment, ShippingMethod, Shipment, Notification, Testimonial, Social,PageVisit
-from .serializers import UserSerializer,ReturnRequestSerializer,ReturnRequestCreateSerializer,CouponSerializer,ContactCreateSerializer,WishlistItemSerializer,WishlistSerializer,OrderDetailSerializer, AddressSerializer, CategorySerializer, BrandSerializer, ProductSerializer, ProductVariantSerializer, AttributeValueSerializer, InventorySerializer, WarehouseSerializer, CartSerializer, CartItemSerializer, OrderSerializer, OrderItemSerializer, PaymentSerializer, ShippingMethodSerializer, ShipmentSerializer, NotificationSerializer, TestimonialSerializer, SocialSerializer,PageVisitSerializer,BundleItemSerializer,BundleSerializer
+from .models import User,Profile,ReturnRequest,BackInStockSubscription, Bundle,BundleItem,Coupon, Address, Category,WishlistItem,Wishlist, Brand, Product, ProductVariant, AttributeValue, Inventory, Warehouse, Cart, CartItem, Order, OrderItem, Payment, ShippingMethod, Shipment, Notification, Testimonial, Social,PageVisit
+from .serializers import UserSerializer,ProfileSerializer,PasswordChangeSerializer,ReturnRequestSerializer,ReturnRequestCreateSerializer,CouponSerializer,ContactCreateSerializer,WishlistItemSerializer,WishlistSerializer,OrderDetailSerializer, AddressSerializer, CategorySerializer, BrandSerializer, ProductSerializer, ProductVariantSerializer, AttributeValueSerializer, InventorySerializer, WarehouseSerializer, CartSerializer, CartItemSerializer, OrderSerializer, OrderItemSerializer, PaymentSerializer, ShippingMethodSerializer, ShipmentSerializer, NotificationSerializer, TestimonialSerializer, SocialSerializer,PageVisitSerializer,BundleItemSerializer,BundleSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework.exceptions import ValidationError as DRFValidationError
@@ -29,6 +29,7 @@ from django.conf import settings
 from django.core.mail import send_mail
 from django.utils import timezone
 from rest_framework import generics,status
+from rest_framework.decorators import action
 from .models import Contact
 from .models import Product
 # from products.models import Product  # <-- change to your app's path
@@ -47,6 +48,16 @@ class UserViewSet(viewsets.ModelViewSet):
     authentication_classes = [JWTAuthentication]
     permission_classes = [IsAuthenticated, IsAdminUserCustom]
     pagination_class = None  # Disables DRF pagination for this viewset
+
+class ProfileView(generics.RetrieveUpdateAPIView):
+    queryset = Profile.objects.all()
+    serializer_class = ProfileSerializer
+    authentication_classes = [JWTAuthentication]
+    permission_classes = [IsAuthenticated, IsAdminUserCustom]
+    pagination_class = None  # Disables DRF pagination for this viewset
+
+    def get_object(self):
+        return self.request.user.profile
 
 class AddressViewSet(viewsets.ModelViewSet):
     queryset = Address.objects.all()
@@ -67,6 +78,51 @@ class AddressViewSet(viewsets.ModelViewSet):
                 permission_classes = [IsAuthenticated, IsAdminUserCustom]
             
             return [permission() for permission in permission_classes]
+
+    def get_queryset(self):                       # never expose other users' rows
+        return Address.objects.filter(user=self.request.user).order_by("-created_at")
+
+    @transaction.atomic
+    def perform_create(self, serializer):
+        first = not self.get_queryset().exists()
+        addr = serializer.save(user=self.request.user)
+        # first address becomes default automatically
+        if first or addr.is_default_shipping:
+            self._set_default(addr, "shipping")
+        if first or addr.is_default_billing:
+            self._set_default(addr, "billing")
+
+    def _set_default(self, addr, kind):
+        field = f"is_default_{kind}"
+        self.get_queryset().exclude(pk=addr.pk).filter(**{field: True}).update(**{field: False})
+        Address.objects.filter(pk=addr.pk).update(**{field: True})
+
+    @action(detail=True, methods=["post"], url_path="set-default")
+    @transaction.atomic
+    def set_default(self, request, pk=None):
+        addr = self.get_object()
+        kind = request.data.get("type")           # "shipping" | "billing"
+        if kind not in ("shipping", "billing"):
+            return Response({"detail": "type must be shipping or billing"}, status=400)
+        self._set_default(addr, kind)
+        return Response(self.get_serializer(self.get_object()).data)
+
+    
+class PasswordChangeView(generics.GenericAPIView):
+    queryset = User.objects.all()
+    serializer_class = PasswordChangeSerializer
+    authentication_classes = [JWTAuthentication]
+    permission_classes = [permissions.IsAuthenticated]
+    pagination_class = None
+
+    def post(self, request):
+        s = self.get_serializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        request.user.set_password(s.validated_data["new_password"])
+        request.user.save()
+        # Session auth: update_session_auth_hash(request, request.user)
+        # JWT: blacklist outstanding refresh tokens (simplejwt token_blacklist)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 class CategoryViewSet(viewsets.ModelViewSet):
     queryset = Category.objects.all()

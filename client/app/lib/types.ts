@@ -10,9 +10,9 @@ export type Address = {
     id: number;
     label: string;
     full_name: string;
-    phone: string;
-    line1: string;
-    line2: string;
+    phone_number: string;
+    address_line1: string;
+    address_line2: string;
     city: string;
     state: string;
     postal_code: string;

@@ -53,7 +53,8 @@ class ProfileView(generics.RetrieveUpdateAPIView):
     queryset = Profile.objects.all()
     serializer_class = ProfileSerializer
     authentication_classes = [JWTAuthentication]
-    permission_classes = [IsAuthenticated, IsAdminUserCustom]
+    # permission_classes = [IsAuthenticated, IsAdminUserCustom]
+    permission_classes = [IsAuthenticated]
     pagination_class = None  # Disables DRF pagination for this viewset
 
     def get_object(self):
@@ -73,6 +74,8 @@ class AddressViewSet(viewsets.ModelViewSet):
             # If the request is a read action (list or retrieve), make it public (AllowAny)
             if self.action in ['create']:
                 permission_classes = [AllowAny]
+            elif self.action in ['list','retrieve','update','destroy','set_default']:
+                permission_classes = [IsAuthenticated]
             else:
                 # Otherwise, enforce your custom admin/staff check
                 permission_classes = [IsAuthenticated, IsAdminUserCustom]

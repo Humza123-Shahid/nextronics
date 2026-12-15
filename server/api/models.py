@@ -31,10 +31,11 @@ class Profile(models.Model):
 
 class Address(models.Model):
     """A user can have multiple shipping/billing addresses."""
-    ADDRESS_TYPE_CHOICES = [('shipping', 'Shipping'), ('billing', 'Billing')]
+    ADDRESS_TYPE_CHOICES = [('shipping', 'Shipping'), ('billing', 'Billing'),('none','None')]
  
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='addresses',null=True)
-    address_type = models.CharField(max_length=10, choices=ADDRESS_TYPE_CHOICES)
+    label = models.CharField(max_length=50, blank=True)
+    address_type = models.CharField(max_length=10, choices=ADDRESS_TYPE_CHOICES,default='none')
     full_name = models.CharField(max_length=255)
     phone_number = models.CharField(max_length=20,null=True)
     address_line1 = models.CharField(max_length=255)

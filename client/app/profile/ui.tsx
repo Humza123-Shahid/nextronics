@@ -125,7 +125,7 @@ export function Alert({ tone, children }: { tone: "success" | "error"; children:
         <div
             role={tone === "error" ? "alert" : "status"}
             className={cx(
-                "rounded-lg border px-4 py-3 text-sm",
+                "max-w-7xl mx-auto rounded-lg border px-4 py-3 text-sm",
                 tone === "success" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-red-200 bg-red-50 text-red-800",
             )}
         >
@@ -136,7 +136,7 @@ export function Alert({ tone, children }: { tone: "success" | "error"; children:
 
 export function Card({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
     return (
-        <section className="rounded-xl border border-slate-200 bg-white">
+        <section className="max-w-7xl mx-auto my-10 rounded-xl border border-slate-200 bg-white">
             <header className="border-b border-slate-200 px-5 py-4 sm:px-6">
                 <h2 className="text-lg font-semibold text-slate-900">{title}</h2>
                 {description && <p className="mt-1 text-sm text-slate-500">{description}</p>}

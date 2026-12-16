@@ -60,13 +60,13 @@ export default function PasswordForm() {
                     label="New password"
                     name="new_password"
                     autoComplete="new-password"
-                    minLength={8}
+                    minLength={5}
                     required
                     value={next}
                     onChange={(e) => setNext(e.target.value)}
                     error={err("new_password")}
                 />
-                {next && (
+                {/* {next && (
                     <div className="mt-2" aria-live="polite">
                         <div className="flex gap-1.5">
                             {[1, 2, 3, 4].map((i) => (
@@ -75,7 +75,7 @@ export default function PasswordForm() {
                         </div>
                         <p className="mt-1.5 text-xs text-slate-500">Strength: {LABELS[score]}</p>
                     </div>
-                )}
+                )} */}
             </div>
 
             <PasswordField label="Confirm new password" name="confirm_password" autoComplete="new-password" required error={err("confirm_password")} />

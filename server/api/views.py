@@ -90,9 +90,11 @@ class AddressViewSet(viewsets.ModelViewSet):
         first = not self.get_queryset().exists()
         addr = serializer.save(user=self.request.user)
         # first address becomes default automatically
-        if first or addr.is_default_shipping:
+        # if first or addr.is_default_shipping:
+        if addr.is_default_shipping:
             self._set_default(addr, "shipping")
-        if first or addr.is_default_billing:
+        # if first or addr.is_default_billing:
+        if addr.is_default_billing:
             self._set_default(addr, "billing")
 
     def _set_default(self, addr, kind):
@@ -362,33 +364,60 @@ class CartViewSet(viewsets.ModelViewSet):
             return Cart.objects.none()
         return Cart.objects.filter(session_key=session_key)
 
+    # def list(self, request, *args, **kwargs):
+    #     user = request.user
+        
+    #     if user.is_authenticated and (user.is_staff or user.is_superuser):
+    #         return super().list(request, *args, **kwargs)
+            
+    #     if user.is_authenticated:
+    #         # cart, created = Cart.objects.get_or_create(user=user)
+    #         cart= Cart.objects.get(user=user)
+    #     else:
+    #         session_key = self._get_guest_session_key()
+            
+    #         # If frontend hasn't generated a key yet, make one here
+    #         if not session_key:
+    #             session_key = str(uuid.uuid4())
+                
+    #         # cart, created = Cart.objects.get_or_create(session_key=session_key)
+    #         cart= Cart.objects.get(session_key=session_key)
+            
+    #     serializer = self.get_serializer(cart)
+    #     response_data = serializer.data
+        
+    #     # If a brand new guest key was made, send it back so frontend can save it
+    #     if not user.is_authenticated:
+    #         response_data['guest_session_key'] = cart.session_key
+            
+    #     return Response(response_data)
     def list(self, request, *args, **kwargs):
         user = request.user
-        
-        if user.is_authenticated and (user.is_staff or user.is_superuser):
+
+        if user.is_authenticated and (user.is_staff or user.is_superuser) and self._is_admin_panel():
             return super().list(request, *args, **kwargs)
-            
+
         if user.is_authenticated:
-            # cart, created = Cart.objects.get_or_create(user=user)
-            cart= Cart.objects.get(user=user)
+            cart = Cart.objects.filter(user=user).order_by('-updated_at').first()
+            if not cart:
+                cart = Cart.objects.create(user=user)
         else:
             session_key = self._get_guest_session_key()
-            
-            # If frontend hasn't generated a key yet, make one here
             if not session_key:
                 session_key = str(uuid.uuid4())
-                
-            # cart, created = Cart.objects.get_or_create(session_key=session_key)
-            cart= Cart.objects.get(session_key=session_key)
-            
+
+            cart = Cart.objects.filter(session_key=session_key).order_by('-updated_at').first()
+            if not cart:
+                cart = Cart.objects.create(session_key=session_key)
+
         serializer = self.get_serializer(cart)
         response_data = serializer.data
-        
-        # If a brand new guest key was made, send it back so frontend can save it
+
         if not user.is_authenticated:
             response_data['guest_session_key'] = cart.session_key
-            
+
         return Response(response_data)
+
 
     def perform_create(self, serializer):
         user = self.request.user
@@ -1161,20 +1190,24 @@ def signup_view(request):
 
     if User.objects.filter(email__iexact=email).exists():
         return Response({'detail': 'An account with this email address already exists.'}, status=status.HTTP_400_BAD_REQUEST)
-
-    user = User(
-        username=username,
-        email=email,
-        first_name=first_name,
-        last_name=last_name,
-        phone_number=phone_number,
-        is_staff=False,
-        is_superuser=False,
-        is_active=True,
-    )
-    user.set_password(password)
-    user.save()
-
+     
+    with transaction.atomic():
+        user = User(
+            username=username,
+            email=email,
+            first_name=first_name,
+            last_name=last_name,
+            phone_number=phone_number,
+            is_staff=False,
+            is_superuser=False,
+            is_active=True,
+        )
+        user.set_password(password)
+        user.save()
+        Profile.objects.update_or_create(
+                user=user,
+                defaults={'phone': phone_number}
+            )
     # 2. Generate JWT tokens immediately upon registration
     refresh = RefreshToken.for_user(user)
     refresh['is_staff'] = user.is_staff

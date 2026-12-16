@@ -9,6 +9,7 @@ import CartHeader from "./CartHeader";
 import Footer from "../components/Footer";
 import CommonHeader from "../components/CommonHeader";
 import Link from 'next/link';
+import type { Address } from "@/app/lib/types";
 import { Trash2, Plus, Minus, ArrowLeft, ShoppingBag, Loader2, CheckCircle2 } from 'lucide-react';
 
 // --- TypeScript Interfaces based on Django Models ---
@@ -59,7 +60,79 @@ export interface Cart {
     created_at: string;
     updated_at: string;
 }
+export interface AddressForm {
+    full_name: string;
+    address_line1: string;
+    address_line2: string;
+    city: string;
+    state: string;
+    postal_code: string;
+    address_type: string;
+    country: string;
+}
 
+const inputCls =
+    'w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-black text-black placeholder-gray-400';
+
+function AddressFields({ value, onChange }: { value: AddressForm; onChange: (v: AddressForm) => void }) {
+    const set = (key: keyof AddressForm) => (e: React.ChangeEvent<HTMLInputElement>) =>
+        onChange({ ...value, [key]: e.target.value });
+
+    return (
+        <div className="space-y-3">
+            <input type="text" required placeholder="Full Name" value={value.full_name} onChange={set('full_name')} className={inputCls} />
+            <input type="text" required placeholder="Address Line 1" value={value.address_line1} onChange={set('address_line1')} className={inputCls} />
+            <input type="text" placeholder="Address Line 2" value={value.address_line2} onChange={set('address_line2')} className={inputCls} />
+            <div className="grid grid-cols-2 gap-2">
+                <input type="text" required placeholder="City" value={value.city} onChange={set('city')} className={inputCls} />
+                <input type="text" required placeholder="State / Province" value={value.state} onChange={set('state')} className={inputCls} />
+            </div>
+            <input type="text" required placeholder="Postal Code" value={value.postal_code} onChange={set('postal_code')} className={inputCls} />
+        </div>
+    );
+}
+
+function SavedAddressPicker({
+    kind, addresses, value, onChange,
+}: {
+    kind: 'shipping' | 'billing';
+    addresses: Address[];
+    value: number | 'new';
+    onChange: (v: number | 'new') => void;
+}) {
+    const isDefault = (a: Address) => (kind === 'shipping' ? a.is_default_shipping : a.is_default_billing);
+    const cardCls = (active: boolean) =>
+        `flex items-start gap-3 p-3 text-sm border rounded-lg cursor-pointer transition ${active ? 'border-black bg-gray-50' : 'border-gray-200 hover:bg-gray-50'}`;
+
+    return (
+        <div className="space-y-2" role="radiogroup" aria-label={`Saved ${kind} addresses`}>
+            {addresses.map((a) => (
+                <label key={a.id} className={cardCls(value === a.id)}>
+                    <input type="radio" name={`${kind}-address`} checked={value === a.id}
+                        onChange={() => onChange(a.id)} className="mt-1 text-black focus:ring-black" />
+                    <div className="min-w-0 text-gray-700">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-semibold text-gray-900">{a.label || a.full_name}</span>
+                            {isDefault(a) && (
+                                <span className="rounded-full bg-gray-900 px-2 py-0.5 text-[10px] font-medium text-white">Default</span>
+                            )}
+                        </div>
+                        <p className="mt-0.5 break-words text-xs text-gray-600">
+                            {a.full_name} · {a.address_line1}{a.address_line2 ? `, ${a.address_line2}` : ''}
+                            <br />
+                            {[a.city, a.state, a.postal_code].filter(Boolean).join(', ')}
+                        </p>
+                    </div>
+                </label>
+            ))}
+            <label className={cardCls(value === 'new')}>
+                <input type="radio" name={`${kind}-address`} checked={value === 'new'}
+                    onChange={() => onChange('new')} className="mt-1 text-black focus:ring-black" />
+                <span className="font-medium text-gray-900">Use a new address</span>
+            </label>
+        </div>
+    );
+}
 export default function CartPage() {
     const [cart, setCart] = useState<Cart | null>(null);
     const [loading, setLoading] = useState<boolean>(true);
@@ -97,6 +170,12 @@ export default function CartPage() {
         address_type: 'billing',
         country: 'United States'
     });
+    const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+    const [savedAddresses, setSavedAddresses] = useState<Address[]>([]);
+    const [addressesLoading, setAddressesLoading] = useState<boolean>(true);
+    // Selected saved address id, or 'new' to type one in (always 'new' for guests)
+    const [shippingChoice, setShippingChoice] = useState<number | 'new'>('new');
+    const [billingChoice, setBillingChoice] = useState<number | 'new'>('new');
     const [paymentMethod, setPaymentMethod] = useState<string>('');
     const [notes, setNotes] = useState<string>('');
     // --- Promo / Coupon Code States ---
@@ -159,6 +238,54 @@ export default function CartPage() {
     useEffect(() => {
         console.log(cart);
     }, [cart]);
+    useEffect(() => {
+        let cancelled = false;
+        (async () => {
+            try {
+                const token = await getAuthCookie();
+                if (!token || token === 'null' || token === 'undefined' || token.trim() === '') return; // guest
+
+                setIsAuthenticated(true);
+                const res = await fetch('http://127.0.0.1:8080/api/addresses/', {
+                    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+                });
+                if (!res.ok) return;
+                const data = await res.json();
+                const list: Address[] = Array.isArray(data) ? data : data.results ?? [];
+                if (cancelled) return;
+
+                setSavedAddresses(list);
+
+                const defShip = list.find((a) => a.is_default_shipping);
+                const defBill = list.find((a) => a.is_default_billing);
+
+                if (defShip) setShippingChoice(defShip.id);
+
+                // Only split billing from shipping when default billing is a different address
+                if (defBill && (!defShip || defBill.id !== defShip.id)) {
+                    setSameAsShipping(false);
+                    setBillingChoice(defBill.id);
+                }
+            } catch (err) {
+                console.error('Failed to load saved addresses:', err);
+            } finally {
+                if (!cancelled) setAddressesLoading(false);
+            }
+        })();
+        return () => { cancelled = true; };
+    }, []);
+
+    const selectedShipping = savedAddresses.find((a) => a.id === shippingChoice);
+    const selectedBilling = savedAddresses.find((a) => a.id === billingChoice);
+
+    const regionName = (code: string) => {
+        try { return new Intl.DisplayNames(['en'], { type: 'region' }).of(code) ?? code; }
+        catch { return code; }
+    };
+    // Address shown in the confirmation email (saved address or typed-in form)
+    const shipToDisplay = selectedShipping
+        ? { ...selectedShipping, country: regionName(selectedShipping.country) }
+        : shippingAddress;
     // --- API Handlers for Cart Items ---
     const handleUpdateQuantity = async (itemId: number, newQuantity: number) => {
         if (newQuantity <= 0) {
@@ -371,53 +498,82 @@ export default function CartPage() {
             }
 
             // 1. Create Shipping Address (Explicitly force type 'shipping')
-            const shippingPayload = { ...shippingAddress, address_type: 'shipping' };
-            const shippingRes = await fetch('http://127.0.0.1:8080/api/addresses/', {
-                method: 'POST',
-                headers: headers,
-                body: JSON.stringify(shippingPayload)
-            });
+            // const shippingPayload = { ...shippingAddress, address_type: 'shipping' };
+            // const shippingRes = await fetch('http://127.0.0.1:8080/api/addresses/', {
+            //     method: 'POST',
+            //     headers: headers,
+            //     body: JSON.stringify(shippingPayload)
+            // });
 
-            if (!shippingRes.ok) {
-                const errData = await shippingRes.json();
-                throw new Error(`Shipping Address Error: ${JSON.stringify(errData)}`);
-            }
-            const shippingData = await shippingRes.json();
-            const addressIdShipping = shippingData.id;
+            // if (!shippingRes.ok) {
+            //     const errData = await shippingRes.json();
+            //     throw new Error(`Shipping Address Error: ${JSON.stringify(errData)}`);
+            // }
+            // const shippingData = await shippingRes.json();
+            // const addressIdShipping = shippingData.id;
 
-            // 2. Create Billing Address
-            let addressIdBilling;
+            // // 2. Create Billing Address
+            // let addressIdBilling;
+            // if (sameAsShipping) {
+            //     // Create a clean copy instead of mutating state directly
+            //     const billingPayload = { ...shippingAddress, address_type: 'billing' };
+            //     const billingRes = await fetch('http://127.0.0.1:8080/api/addresses/', {
+            //         method: 'POST',
+            //         headers: headers,
+            //         body: JSON.stringify(billingPayload)
+            //     });
+
+            //     if (!billingRes.ok) {
+            //         const errData = await billingRes.json();
+            //         throw new Error(`Billing Address Error: ${JSON.stringify(errData)}`);
+            //     }
+            //     const billingData = await billingRes.json();
+            //     addressIdBilling = billingData.id;
+            // } else {
+            //     const billingPayload = { ...billingAddress, address_type: 'billing' };
+            //     const billingRes = await fetch('http://127.0.0.1:8080/api/addresses/', {
+            //         method: 'POST',
+            //         headers: headers,
+            //         body: JSON.stringify(billingPayload)
+            //     });
+
+            //     if (!billingRes.ok) {
+            //         const errData = await billingRes.json();
+            //         throw new Error(`Billing Address Error: ${JSON.stringify(errData)}`);
+            //     }
+            //     const billingData = await billingRes.json();
+            //     addressIdBilling = billingData.id;
+            // }
+            const createAddress = async (payload: object, label: string): Promise<number> => {
+                const res = await fetch('http://127.0.0.1:8080/api/addresses/', {
+                    method: 'POST',
+                    headers: headers,
+                    body: JSON.stringify(payload),
+                });
+                if (!res.ok) {
+                    const errData = await res.json();
+                    throw new Error(`${label} Address Error: ${JSON.stringify(errData)}`);
+                }
+                const data = await res.json();
+                return data.id;
+            };
+
+            // 1. Shipping: reuse saved address if selected, otherwise create it
+            const addressIdShipping: number = selectedShipping
+                ? selectedShipping.id
+                : await createAddress({ ...shippingAddress, address_type: 'shipping' }, 'Shipping');
+
+            // 2. Billing
+            let addressIdBilling: number;
             if (sameAsShipping) {
-                // Create a clean copy instead of mutating state directly
-                const billingPayload = { ...shippingAddress, address_type: 'billing' };
-                const billingRes = await fetch('http://127.0.0.1:8080/api/addresses/', {
-                    method: 'POST',
-                    headers: headers,
-                    body: JSON.stringify(billingPayload)
-                });
-
-                if (!billingRes.ok) {
-                    const errData = await billingRes.json();
-                    throw new Error(`Billing Address Error: ${JSON.stringify(errData)}`);
-                }
-                const billingData = await billingRes.json();
-                addressIdBilling = billingData.id;
+                addressIdBilling = selectedShipping
+                    ? selectedShipping.id
+                    : await createAddress({ ...shippingAddress, address_type: 'billing' }, 'Billing');
+            } else if (selectedBilling) {
+                addressIdBilling = selectedBilling.id;
             } else {
-                const billingPayload = { ...billingAddress, address_type: 'billing' };
-                const billingRes = await fetch('http://127.0.0.1:8080/api/addresses/', {
-                    method: 'POST',
-                    headers: headers,
-                    body: JSON.stringify(billingPayload)
-                });
-
-                if (!billingRes.ok) {
-                    const errData = await billingRes.json();
-                    throw new Error(`Billing Address Error: ${JSON.stringify(errData)}`);
-                }
-                const billingData = await billingRes.json();
-                addressIdBilling = billingData.id;
+                addressIdBilling = await createAddress({ ...billingAddress, address_type: 'billing' }, 'Billing');
             }
-
             // 3. Assemble Final Payload & Place Order
             const orderPayload = {
                 email,
@@ -574,13 +730,13 @@ export default function CartPage() {
                                     <p style="font-size: 11px; font-weight: 700; color: #9ca3af; text-transform: uppercase; letter-spacing: 0.05em; margin: 0 0 6px 0;">
                                         Shipping Address
                                     </p>
-                                    ${shippingAddress.full_name ? `<p style="font-weight: 700; color: #111827; margin: 0 0 4px 0;">${shippingAddress.full_name}</p>` : ''}
-                                    <p style="color: #4b5563; margin: 0;">${shippingAddress.address_line1}</p>
-                                    ${shippingAddress.address_line2 ? `<p style="color: #4b5563; margin: 0;">${shippingAddress.address_line2}</p>` : ''}
+                                    ${shipToDisplay.full_name ? `<p style="font-weight: 700; color: #111827; margin: 0 0 4px 0;">${shipToDisplay.full_name}</p>` : ''}
+                                    <p style="color: #4b5563; margin: 0;">${shipToDisplay.address_line1}</p>
+                                    ${shipToDisplay.address_line2 ? `<p style="color: #4b5563; margin: 0;">${shipToDisplay.address_line2}</p>` : ''}
                                     <p style="color: #4b5563; margin: 0;">
-                                        ${shippingAddress.city}, ${shippingAddress.state} ${shippingAddress.postal_code}
+                                        ${shipToDisplay.city}, ${shipToDisplay.state} ${shipToDisplay.postal_code}
                                     </p>
-                                    ${shippingAddress.country ? `<p style="color: #4b5563; margin: 0;">${shippingAddress.country}</p>` : ''}
+                                    ${shipToDisplay.country ? `<p style="color: #4b5563; margin: 0;">${shipToDisplay.country}</p>` : ''}
                                 </div>
                             </div>
                             <!-- CTA Button -->
@@ -1108,7 +1264,7 @@ export default function CartPage() {
                                     </div>
 
                                     {/* Shipping Address */}
-                                    <div className="space-y-3 pt-2">
+                                    {/* <div className="space-y-3 pt-2">
                                         <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wider">Shipping Address</label>
                                         <input
                                             type="text"
@@ -1160,8 +1316,20 @@ export default function CartPage() {
                                             onChange={(e) => setShippingAddress({ ...shippingAddress, postal_code: e.target.value })}
                                             className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-black text-black placeholder-gray-400"
                                         />
+                                    </div> */}
+                                    <div className="space-y-3 pt-2">
+                                        <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wider">Shipping Address</label>
+                                        {isAuthenticated && addressesLoading && (
+                                            <p className="text-xs text-gray-500">Loading your saved addresses…</p>
+                                        )}
+                                        {savedAddresses.length > 0 && (
+                                            <SavedAddressPicker kind="shipping" addresses={savedAddresses}
+                                                value={shippingChoice} onChange={setShippingChoice} />
+                                        )}
+                                        {shippingChoice === 'new' && !addressesLoading && (
+                                            <AddressFields value={shippingAddress} onChange={setShippingAddress} />
+                                        )}
                                     </div>
-
                                     {/* Billing Address Checkbox & Conditional Fields */}
                                     <div className="pt-3">
                                         <label className="flex items-center space-x-2 text-sm text-gray-700 cursor-pointer">
@@ -1175,7 +1343,7 @@ export default function CartPage() {
                                         </label>
                                     </div>
 
-                                    {!sameAsShipping && (
+                                    {/* {!sameAsShipping && (
                                         <div className="space-y-3 pt-2 border-t border-gray-100">
                                             <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wider">Billing Address</label>
                                             <input
@@ -1228,6 +1396,18 @@ export default function CartPage() {
                                                 onChange={(e) => setBillingAddress({ ...billingAddress, postal_code: e.target.value })}
                                                 className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-black text-black placeholder-gray-400"
                                             />
+                                        </div>
+                                    )} */}
+                                    {!sameAsShipping && (
+                                        <div className="space-y-3 pt-2 border-t border-gray-100">
+                                            <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wider">Billing Address</label>
+                                            {savedAddresses.length > 0 && (
+                                                <SavedAddressPicker kind="billing" addresses={savedAddresses}
+                                                    value={billingChoice} onChange={setBillingChoice} />
+                                            )}
+                                            {billingChoice === 'new' && !addressesLoading && (
+                                                <AddressFields value={billingAddress} onChange={setBillingAddress} />
+                                            )}
                                         </div>
                                     )}
 

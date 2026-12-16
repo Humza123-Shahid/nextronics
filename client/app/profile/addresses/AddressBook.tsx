@@ -51,7 +51,7 @@ export default function AddressBook({ addresses }: { addresses: Address[] }) {
     }
 
     return (
-        <div className="space-y-5">
+        <div className="space-y-5 my-10">
             <div className="flex max-w-7xl mx-auto flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                     <h2 className="text-xl font-semibold text-slate-900">Address book</h2>

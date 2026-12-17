@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import PasswordForm from "./PasswordForm";
 import { Button, Card } from "../ui";
+import { CheckAuth } from "@/app/lib/data";
 import Footer from '../../components/Footer';
 import HeaderWithCart from "../../components/HeaderWithCart";
 
 export const metadata: Metadata = { title: "Password & security" };
 
-export default function SecurityPage() {
+export default async function SecurityPage() {
+    const profile = await CheckAuth();
     return (
         <>
             <HeaderWithCart />

@@ -21,3 +21,11 @@ export const getAddresses = cache(async (): Promise<Address[]> => {
     const data = await res.json();
     return Array.isArray(data) ? data : data.results; // supports DRF pagination
 });
+
+
+export const CheckAuth = cache(async (): Promise<Profile> => {
+    const res = await api("/api/profile/");
+    if (res.status === 401 || res.status === 403) redirect("/signin?next=/profile/security");
+    if (!res.ok) throw new Error("Could not load your profile.");
+    return res.json();
+});

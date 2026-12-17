@@ -194,11 +194,17 @@ export default function CommonHeader({
                 { name: "Admin Dashboard", href: "/admin" },
                 { name: "Browse Shop", href: "/shop" },
                 { name: "Order History", href: "/order-history" },
+                { name: "My Profile", href: "/profile", },
+                { name: "Address Book", href: "/profile/addresses" },
+                { name: "Password & Security", href: "/profile/security" },
                 { name: "Sign Out", onClick: handleSignOut },
             ]
             : [
                 { name: "Browse Shop", href: "/shop" },
                 { name: "Order History", href: "/order-history" },
+                { name: "My Profile", href: "/profile", },
+                { name: "Address Book", href: "/profile/addresses" },
+                { name: "Password & Security", href: "/profile/security" },
                 { name: "Sign Out", onClick: handleSignOut },
             ];
     const fetchCart = async () => {

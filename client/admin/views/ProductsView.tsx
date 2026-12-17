@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
-import { Search, Plus, Trash2, Edit, Eye, List, Grid } from "lucide-react";
+import React, { useState, useRef } from "react";
+import { Search, Plus, Trash2, Edit, Eye, List, Grid, Upload, Download } from "lucide-react";
 import Breadcrumb from "../components/Breadcrumb";
 import AddProductModal from "../components/AddProductModal";
 import EditProductModal from "../components/EditProductModal";
@@ -13,6 +13,7 @@ export default function ProductsView() {
   const {
     products,
     deleteProduct,
+    addProduct,
     setIsAddProductModalOpen,
     setSelectedProductForView,
     setSelectedProductForEdit,
@@ -22,7 +23,103 @@ export default function ProductsView() {
   const [selectedStatus, setSelectedStatus] = useState("All");
   const [viewMode, setViewMode] = useState<"table" | "grid">("table");
   const [productToDelete, setProductToDelete] = useState<any | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const EXPORT_COLUMNS = [
+    "name", "slug", "sku", "price", "compare_at_price",
+    "stock_quantity", "status", "short_description", "description", "image",
+  ];
+
+  // Wrap a value in quotes and escape inner quotes for CSV
+  const escapeCsv = (value: any) => {
+    const str = value === null || value === undefined ? "" : String(value);
+    return `"${str.replace(/"/g, '""')}"`;
+  };
+
+  // Minimal CSV parser (handles quoted fields, commas and newlines inside quotes)
+  const parseCsv = (text: string): string[][] => {
+    const rows: string[][] = [];
+    let row: string[] = [];
+    let cell = "";
+    let inQuotes = false;
+
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (inQuotes) {
+        if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+        else if (ch === '"') inQuotes = false;
+        else cell += ch;
+      } else if (ch === '"') inQuotes = true;
+      else if (ch === ",") { row.push(cell); cell = ""; }
+      else if (ch === "\n" || ch === "\r") {
+        if (ch === "\r" && text[i + 1] === "\n") i++;
+        row.push(cell); cell = "";
+        if (row.some((c) => c.trim() !== "")) rows.push(row);
+        row = [];
+      } else cell += ch;
+    }
+    row.push(cell);
+    if (row.some((c) => c.trim() !== "")) rows.push(row);
+    return rows;
+  };
+
+  const handleExport = () => {
+    // Exports the currently filtered list. Use `products` to export everything.
+    const header = EXPORT_COLUMNS.join(",");
+    const lines = filteredProducts.map((p: any) =>
+      EXPORT_COLUMNS.map((col) => escapeCsv(p[col])).join(",")
+    );
+    const csv = "\uFEFF" + [header, ...lines].join("\n"); // BOM so Excel reads UTF-8
+
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `products-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    try {
+      const text = await file.text();
+      const rows = parseCsv(text.replace(/^\uFEFF/, ""));
+      if (rows.length < 2) {
+        alert("The file is empty or has no data rows.");
+        return;
+      }
+
+      const headers = rows[0].map((h) => h.trim());
+      let imported = 0;
+
+      for (const r of rows.slice(1)) {
+        const item: any = {};
+        headers.forEach((h, i) => { item[h] = r[i]?.trim() ?? ""; });
+
+        if (!item.name) continue; // skip rows without a name
+
+        await addProduct({
+          ...item,
+          price: Number(item.price) || 0,
+          compare_at_price: item.compare_at_price ? Number(item.compare_at_price) : null,
+          stock_quantity: Number(item.stock_quantity) || 0,
+          status: item.status || "draft",
+        });
+        imported++;
+      }
+      alert(`${imported} product(s) imported successfully.`);
+    } catch (err) {
+      console.error(err);
+      alert("Failed to import file. Please check the format.");
+    } finally {
+      e.target.value = ""; // allow selecting the same file again
+    }
+  };
   const filteredProducts = products.filter((p: any) => {
     const matchesStatus = selectedStatus === "All" || p.status === selectedStatus;
     const matchesSearch =
@@ -83,7 +180,32 @@ export default function ProductsView() {
                 <Grid className="h-4 w-4" />
               </button>
             </div>
+            {/* Hidden native file picker */}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".csv,text/csv"
+              onChange={handleImportFile}
+              className="hidden"
+            />
 
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="inline-flex items-center gap-2 rounded-lg border border-[#2E3A47] bg-[#1C2434] px-4 py-2 text-xs font-semibold text-[#DEE4EE] hover:bg-[#333A48] transition-colors"
+            >
+              <Upload className="h-4 w-4" />
+              <span>Import</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleExport}
+              className="inline-flex items-center gap-2 rounded-lg border border-[#2E3A47] bg-[#1C2434] px-4 py-2 text-xs font-semibold text-[#DEE4EE] hover:bg-[#333A48] transition-colors"
+            >
+              <Download className="h-4 w-4" />
+              <span>Export</span>
+            </button>
             <button
               type="button"
               onClick={() => setIsAddProductModalOpen(true)}
